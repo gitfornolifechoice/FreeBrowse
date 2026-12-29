@@ -87,6 +87,7 @@ def _main() -> None:
         task = str(req.get("task", "")).strip()
         goal_file = str(req.get("goal_file") or "").strip()
         active_browser = str(req.get("active_browser") or "").strip()
+        active_url = str(req.get("active_url") or "").strip()
         model = str(req.get("model") or DEFAULT_MODEL)
         max_steps = int(req.get("max_steps") or 25)
         use_vision = bool(req.get("use_vision", True))
@@ -143,6 +144,7 @@ def _main() -> None:
             )
             instructions = [
                 "ALWAYS include a short 'thought' string inside every tool call.",
+                "When calling app_tool(mode='switch'), pass ONLY the short app name (e.g. 'Zen', 'Brave', 'Chrome', 'Notepad') — NEVER taskbar tooltip text like 'Zen - 1 running window pinned'.",
                 "Use the already-open window directly if the user mentions it (use app_tool with mode='switch' to focus the app first).",
                 "In ANY browser (especially Zen Browser, which uses vertical tabs on the left — the top bar around y=19 is the window titlebar, NOT the address bar!), NEVER guess address-bar coordinates! Use shortcut_tool(shortcut='ctrl+l') to focus/select the URL bar, shortcut_tool(shortcut='ctrl+c') to copy the current tab URL BEFORE navigating away (e.g. GitHub), and shortcut_tool(shortcut='ctrl+t') to open a new tab in the SAME window before typing a new URL.",
                 "If a click does not change the screen or fails, do NOT repeat the same coordinates — switch immediately to keyboard shortcuts (ctrl+l, ctrl+t, ctrl+c, ctrl+v, enter).",
@@ -157,6 +159,21 @@ def _main() -> None:
                 instructions.append(
                     f"Durable goal anchor: {goal_file} holds the exact active goal and milestones. "
                     "Re-read it with file_tool if the task runs long so you never drift from the goal."
+                )
+            if active_url:
+                instructions.insert(
+                    0,
+                    f"EXACT ACTIVE TAB URL ON SCREEN RIGHT NOW: {active_url} — "
+                    "When the user says 'this link', 'this repo', 'that link', or 'the link on screen', "
+                    "copy and use THAT EXACT URL character-for-character (including query params like ?tab=readme-ov-file). "
+                    "NEVER invent, guess, or recall any other URL from memory!",
+                )
+            else:
+                instructions.insert(
+                    0,
+                    "When the user says 'this link', 'this repo', or 'the link on screen', "
+                    "FIRST copy the real URL from the open tab with shortcut_tool(shortcut='ctrl+l') then shortcut_tool(shortcut='ctrl+c') "
+                    "BEFORE opening another tab/site, and paste it with ctrl+v. NEVER invent or recall any URL from memory!",
                 )
             if active_browser:
                 instructions.insert(

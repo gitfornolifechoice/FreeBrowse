@@ -39,6 +39,74 @@ _INTERACTIVE_ROLES = {
 _HEADER_ROLES = {"TextControl": "text", "TitleBarControl": "title"}
 
 _WS_RE = re.compile(r"\s+")
+_ADDR_HINT_RE = re.compile(r"\b(?:address|location|url|search\s+with|go\s+to\s+a\s+web|navigation)\b", re.IGNORECASE)
+_BARE_URL_RE = re.compile(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:/\S*)?$")
+
+
+def _extract_value_url(el) -> str:
+    """Read exact URL from a UIA EditControl/ComboBoxControl ValuePattern (fallback: Name)."""
+    candidates = []
+    try:
+        vp = el.GetValuePattern()
+        if vp and vp.Value:
+            candidates.append(str(vp.Value).strip())
+    except Exception:
+        pass
+    try:
+        if el.Name:
+            candidates.append(str(el.Name).strip())
+    except Exception:
+        pass
+    for raw in candidates:
+        if not raw or any(ch.isspace() for ch in raw):
+            continue
+        if raw.lower().startswith(("http://", "https://")):
+            return raw
+        if _BARE_URL_RE.match(raw):
+            return "https://" + raw
+    return ""
+
+
+def read_browser_url_uia(hwnd: int, timeout_s: float = 0.6) -> str:
+    """Non-intrusively read the active tab's exact URL from a browser's UIA address bar.
+
+    Works on Zen/Firefox/Brave/Chrome/Edge with zero mouse clicks, zero keystrokes,
+    and zero clipboard changes. Returns '' if unavailable.
+    """
+    if auto is None or not hwnd:
+        return ""
+    t_end = time.perf_counter() + max(0.15, float(timeout_s))
+    try:
+        with auto.UIAutomationInitializerInThread():
+            root = auto.ControlFromHandle(int(hwnd))
+            if root is None:
+                return ""
+            queue = deque([(root, 0)])
+            seen = 0
+            fallback = ""
+            while queue and seen < 280 and time.perf_counter() < t_end:
+                ctrl, depth = queue.popleft()
+                seen += 1
+                ctype = getattr(ctrl, "ControlTypeName", "")
+                if ctype in ("EditControl", "ComboBoxControl"):
+                    url = _extract_value_url(ctrl)
+                    if url:
+                        hint = f"{getattr(ctrl, 'Name', '')} {getattr(ctrl, 'AutomationId', '')}"
+                        if _ADDR_HINT_RE.search(hint) or "urlbar" in hint.lower():
+                            return url
+                        if not fallback:
+                            fallback = url
+                if depth < 8 and ctype != "DocumentControl":
+                    try:
+                        child = ctrl.GetFirstChildControl()
+                        while child is not None and time.perf_counter() < t_end:
+                            queue.append((child, depth + 1))
+                            child = child.GetNextSiblingControl()
+                    except Exception:
+                        pass
+            return fallback
+    except Exception:
+        return ""
 
 
 def focus_hwnd(hwnd: int) -> bool:

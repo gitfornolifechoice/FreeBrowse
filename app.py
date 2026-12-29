@@ -1457,7 +1457,7 @@ class SkybarApp:
             return (f"{s}\n", "think")
         return None
 
-    def _run_hermes_browser(self, goal: str, active_browser_info: tuple[str, str, int] | None = None) -> None:
+    def _run_hermes_browser(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "") -> None:
         """Delegate web/browser automation to Hermes (Chromium CDP or Zen/Firefox WebDriver BiDi MCP)."""
         model = "qwen3.5-skybar:9b"
         t_start = time.perf_counter()
@@ -1477,10 +1477,12 @@ class SkybarApp:
         try:
             self.ui_queue.put(("status", "Working…", FG_MUTED, f"{reasoning} · 0s" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
-                self._append_live_file(f"=== RUN [{route_label}] {model} reasoning={reasoning} screen={ab_hint or 'none'} :: {goal} ===")
+                self._append_live_file(f"=== RUN [{route_label}] {model} reasoning={reasoning} screen={ab_hint or 'none'} url={active_url or 'none'} :: {goal} ===")
                 self.ui_queue.put(("log", f"[route] {route_label} · {model} · think={reasoning}\n", "dim"))
                 if ab_hint:
                     self.ui_queue.put(("log", f"[screen] {ab_hint}\n", "dim"))
+                if active_url:
+                    self.ui_queue.put(("log", f"[url] {active_url}\n", "dim"))
 
             def on_line(line: str) -> None:
                 nonlocal steps
@@ -1506,6 +1508,7 @@ class SkybarApp:
                 reasoning=reasoning,
                 browser_engine=browser_engine,
                 active_browser=ab_hint,
+                active_url=active_url,
             )
             total_s = time.perf_counter() - t_start
             if self.cancel_event.is_set() or rc == -1:
@@ -1533,7 +1536,7 @@ class SkybarApp:
             self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
             self.ui_queue.put(("finished", final_status, final_dot))
 
-    def _run_windows_use(self, goal: str, active_browser_info: tuple[str, str, int] | None = None) -> None:
+    def _run_windows_use(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "") -> None:
         """Delegate native Windows desktop tasks to windows-use 0.8.1 (UIA + Set-of-Mark + LoopGuard)."""
         final_status = "Done"
         final_dot = ACCENT_GREEN
@@ -1546,10 +1549,12 @@ class SkybarApp:
             starting_fresh = not self._wu_ready.is_set()
             self.ui_queue.put(("status", "Starting desktop agent…" if starting_fresh else "Working…", FG_MUTED, f"desktop · {reasoning}" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
-                self._append_live_file(f"=== RUN [windows-use] {model} reasoning={reasoning} screen={ab_hint or 'none'} :: {goal} ===")
+                self._append_live_file(f"=== RUN [windows-use] {model} reasoning={reasoning} screen={ab_hint or 'none'} url={active_url or 'none'} :: {goal} ===")
                 self.ui_queue.put(("log", f"[route] windows-use · {model} · think={reasoning}\n", "dim"))
                 if ab_hint:
                     self.ui_queue.put(("log", f"[screen] {ab_hint}\n", "dim"))
+                if active_url:
+                    self.ui_queue.put(("log", f"[url] {active_url}\n", "dim"))
                 if starting_fresh:
                     self.ui_queue.put(("log", "[wu] cold-starting .venv-wu worker (~35s once)...\n", "dim"))
             proc = self._ensure_wu_worker()
@@ -1569,6 +1574,7 @@ class SkybarApp:
                 "reasoning": reasoning,
                 "goal_file": str(self.sandbox_dir / "GOAL.md"),
                 "active_browser": ab_hint,
+                "active_url": active_url,
             }
             proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
             proc.stdin.flush()
@@ -1779,6 +1785,7 @@ class SkybarApp:
 
         excl = {self._hwnd, self._pop_hwnd, getattr(self.cursor_overlay, "_hwnd", 0)}
         ab_info = detect_active_browser(exclude_hwnds=excl)
+        active_url = uia_bridge.read_browser_url_uia(ab_info[2]) if (ab_info and ab_info[2]) else ""
         ab_key = ab_info[0] if ab_info else None
         g_running_key, g_has_marionette = gecko_process_state(ab_key if ab_key in _GECKO_KEYS else None)
         gecko_running = bool(g_running_key)
@@ -1798,9 +1805,9 @@ class SkybarApp:
         self._active_backend = backend
         self._write_goal_md(goal, backend, "qwen3.5-skybar:9b", self.reasoning_level)
         if backend == "hermes":
-            threading.Thread(target=self._run_hermes_browser, args=(goal, ab_info), daemon=True).start()
+            threading.Thread(target=self._run_hermes_browser, args=(goal, ab_info, active_url), daemon=True).start()
         elif backend == "windows-use":
-            threading.Thread(target=self._run_windows_use, args=(goal, ab_info), daemon=True).start()
+            threading.Thread(target=self._run_windows_use, args=(goal, ab_info, active_url), daemon=True).start()
         else:
             threading.Thread(target=self._run_driver_loop, args=(goal,), daemon=True).start()
 

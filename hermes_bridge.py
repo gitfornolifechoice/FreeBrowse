@@ -55,6 +55,7 @@ class HermesRunner:
         reasoning: str = "none",
         browser_engine: str = "chromium",
         active_browser: str = "",
+        active_url: str = "",
     ) -> int:
         """Run Hermes Agent scoped to sandbox_dir and stream output lines.
 
@@ -71,7 +72,14 @@ class HermesRunner:
         engine = browser_engine.strip().lower()
         if engine not in ("chromium", "firefox", "both"):
             engine = "chromium"
-        screen_note = f"\n[Active browser visibly open on screen: {active_browser}]" if active_browser else ""
+        ctx_parts = []
+        if active_browser:
+            ctx_parts.append(f"Active browser visibly open on screen: {active_browser}")
+        if active_url:
+            ctx_parts.append(
+                f"EXACT active URL on screen right now: {active_url} — use this EXACT URL verbatim for 'this link'/'this repo'; NEVER invent or recall another URL!"
+            )
+        screen_note = ("\n[" + " | ".join(ctx_parts) + "]") if ctx_parts else ""
         goal_path = sandbox_dir / "GOAL.md"
         if not goal_path.is_file():
             goal_path.write_text(
