@@ -13,11 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import threading
 from typing import Optional, Tuple
 
-from win_screen import norm_to_px
+from win_screen import _safe_float, _safe_int, norm_to_px, normalize_http_url
 
-MODE_SANDBOX = "SANDBOX"
 MODE_DRIVER = "DRIVER"
 
 DEFAULT_MAX_STEPS = 30
@@ -105,11 +105,8 @@ def check_action_safety(
             return SafetyVerdict(True, True, f"Risky hotkey ({label})")
 
     if kind == "open_url":
-        u = str(action.get("url", "")).strip()
-        if u and "://" not in u and "." in u and not u.lower().startswith(("file:", "javascript:", "data:", "cmd:")):
-            u = "https://" + u
-        if not u.lower().startswith(("http://", "https://")):
-            return SafetyVerdict(False, False, f"Blocked non-http(s) URL: {u!r}")
+        if not normalize_http_url(action.get("url", "")):
+            return SafetyVerdict(False, False, f"Blocked non-http(s) URL: {action.get('url', '')!r}")
 
     if CONFIRM_RISKY_ACTIONS and kind == "type":
         text = str(action.get("text", ""))
@@ -152,7 +149,7 @@ def format_action_summary(action: dict, orig_w: int, orig_h: int) -> str:
             keys = "+".join(str(k) for k in keys)
         return f"hotkey {keys}"
     if kind == "scroll":
-        raw_dy = int(action.get("dy", 4))
+        raw_dy = _safe_int(action.get("dy", 4), 4)
         direction = str(action.get("direction", "")).strip().lower()
         if not direction:
             direction = "up" if raw_dy > 0 else "down"
@@ -172,11 +169,14 @@ def format_history_action(action: dict) -> str:
     """Format an action for LLM History using normalized [0..1000] coords (never raw pixels!)."""
     kind = str(action.get("action", "")).strip().lower()
     if kind == "drag":
-        x1, y1 = int(round(float(action.get("x", 500)))), int(round(float(action.get("y", 500))))
-        x2, y2 = int(round(float(action.get("x2", 500)))), int(round(float(action.get("y2", 500))))
+        x1 = int(round(_safe_float(action.get("x", 500), 500.0)))
+        y1 = int(round(_safe_float(action.get("y", 500), 500.0)))
+        x2 = int(round(_safe_float(action.get("x2", x1), float(x1))))
+        y2 = int(round(_safe_float(action.get("y2", y1), float(y1))))
         return f"drag ({x1}, {y1}) -> ({x2}, {y2})"
     if kind in POINTER_ACTIONS:
-        x, y = int(round(float(action.get("x", 500)))), int(round(float(action.get("y", 500))))
+        x = int(round(_safe_float(action.get("x", 500), 500.0)))
+        y = int(round(_safe_float(action.get("y", 500), 500.0)))
         uia_lbl = str(action.get("_uia_label", "")).strip()
         if uia_lbl:
             return f"{kind} {uia_lbl} ({x}, {y})"
@@ -190,7 +190,7 @@ def format_history_action(action: dict) -> str:
         keys = action.get("keys") or []
         return "hotkey " + ("+".join(str(k) for k in keys) if isinstance(keys, list) else str(keys))
     if kind == "scroll":
-        d = str(action.get("direction", "")).strip().lower() or ("up" if int(action.get("dy", -1)) > 0 else "down")
+        d = str(action.get("direction", "")).strip().lower() or ("up" if _safe_int(action.get("dy", -1), -1) > 0 else "down")
         return f"scroll {d}"
     if kind == "open_app":
         return f'open_app "{action.get("name", "")}"'
@@ -247,7 +247,7 @@ class LoopGuard:
         if kind == "scroll":
             d = str(action.get("direction", "")).strip().lower()
             if not d:
-                d = "up" if int(action.get("dy", -1)) > 0 else "down"
+                d = "up" if _safe_int(action.get("dy", -1), -1) > 0 else "down"
             return f"scroll:{d}"
         if kind == "open_app":
             return f"open_app:{str(action.get('name', '')).strip().lower()}"
@@ -354,6 +354,7 @@ class AuditLogger:
         self.sandbox_dir = sandbox_dir
         self.sandbox_dir.mkdir(parents=True, exist_ok=True)
         self.log_path = self.sandbox_dir / "session_log.jsonl"
+        self._lock = threading.Lock()
 
     def _rotate_if_large(self) -> None:
         try:
@@ -367,9 +368,11 @@ class AuditLogger:
 
     def write(self, event: dict) -> None:
         record = {"ts": datetime.now(timezone.utc).isoformat(), **event}
-        try:
-            self._rotate_if_large()
-            with self.log_path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except OSError:
-            pass
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        with self._lock:
+            try:
+                self._rotate_if_large()
+                with self.log_path.open("a", encoding="utf-8") as f:
+                    f.write(line)
+            except OSError:
+                pass

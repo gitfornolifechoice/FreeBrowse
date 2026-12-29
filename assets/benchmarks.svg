@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="FreeBrowse Benchmark Graphs">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="FreeBrowse Agentic Coding and Browser BiDi Benchmarks">
   <defs>
     <clipPath id="frame">
       <rect width="1200" height="430" rx="12"/>
@@ -6,84 +6,76 @@
   </defs>
 
   <g clip-path="url(#frame)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif">
-    <!-- Clean GitHub-dark surface matching README canvas -->
     <rect width="1200" height="430" fill="#0d1117"/>
 
-    <!-- ==================== CHART A: LLM Action Latency (Linear Y-axis) ==================== -->
-    <g transform="translate(0, 0)">
-      <text x="68" y="38" fill="#e6edf3" font-size="16" font-weight="600">LLM Action Latency by Thinking Effort</text>
-      <text x="68" y="58" fill="#7d8590" font-size="12">qwen3.5-skybar:9b · 64k ctx · max_tokens=1024 (seconds, lower is better)</text>
+    <!-- ==================== CHART A: Agentic Coding Benchmark (Think Off vs On) ==================== -->
+    <g>
+      <text x="68" y="38" fill="#e6edf3" font-size="16" font-weight="600">Agentic Coding Benchmark (Think Off vs On)</text>
+      <text x="68" y="58" fill="#7d8590" font-size="12">qwen3.5-skybar:9b · 64k ctx · max_tokens=2048 (seconds, lower is better)</text>
 
-      <!-- Horizontal gridlines & Y ticks (x=68..518, y=84..344, height=260, max=18s => 14.444px/s) -->
+      <!-- Gridlines & axes: x=68..526, y=84..344, h=260, max=36s => 7.222px/s -->
       <g stroke="#21262d" stroke-width="1">
-        <line x1="68" y1="84"  x2="518" y2="84"/>
-        <line x1="68" y1="142" x2="518" y2="142"/>
-        <line x1="68" y1="200" x2="518" y2="200"/>
-        <line x1="68" y1="257" x2="518" y2="257"/>
-        <line x1="68" y1="315" x2="518" y2="315"/>
+        <line x1="68" y1="84"  x2="526" y2="84"/>
+        <line x1="68" y1="149" x2="526" y2="149"/>
+        <line x1="68" y1="214" x2="526" y2="214"/>
+        <line x1="68" y1="279" x2="526" y2="279"/>
       </g>
-      <!-- Axes -->
       <line x1="68" y1="84" x2="68" y2="344" stroke="#30363d" stroke-width="1"/>
-      <line x1="68" y1="344" x2="518" y2="344" stroke="#30363d" stroke-width="1"/>
+      <line x1="68" y1="344" x2="526" y2="344" stroke="#30363d" stroke-width="1"/>
 
-      <!-- Y-axis tick labels -->
       <g fill="#7d8590" font-family="Cascadia Mono, Consolas, monospace" font-size="11" text-anchor="end">
-        <text x="58" y="88">18s</text>
-        <text x="58" y="146">14s</text>
-        <text x="58" y="204">10s</text>
-        <text x="58" y="261">6s</text>
-        <text x="58" y="319">2s</text>
+        <text x="58" y="88">36s</text>
+        <text x="58" y="153">27s</text>
+        <text x="58" y="218">18s</text>
+        <text x="58" y="283">9s</text>
         <text x="58" y="348">0s</text>
       </g>
 
-      <!-- Bars: centers at 124, 236, 349, 461 (bar width 62) -->
-      <!-- Off: 0.75s => h=11px, y=333 -->
-      <rect x="93" y="333" width="62" height="11" rx="3" fill="#2f81f7"/>
-      <text x="124" y="324" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600">0.75s</text>
-      <text x="124" y="366" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">Off (none)</text>
+      <!-- Group 1: binary_search (center 144): Off=0.87s (h=6, y=338), On=31.74s* (h=229, y=115) -->
+      <rect x="108" y="338" width="32" height="6" rx="2" fill="#2ea043"/>
+      <text x="124" y="330" text-anchor="middle" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="600">0.87s</text>
+      <rect x="148" y="115" width="32" height="229" rx="2" fill="#30363d"/>
+      <text x="164" y="107" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5">31.7s*</text>
+      <text x="144" y="366" text-anchor="middle" fill="#c9d1d9" font-size="11.5">binary_search</text>
 
-      <!-- Low: 16.42s => h=237px, y=107 -->
-      <rect x="205" y="107" width="62" height="237" rx="3" fill="#30363d"/>
-      <text x="236" y="98" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.42s*</text>
-      <text x="236" y="366" text-anchor="middle" fill="#8b949e" font-size="12">Low</text>
+      <!-- Group 2: safe_url (center 297): Off=16.10s (h=116, y=228), On=33.33s* (h=241, y=103) -->
+      <rect x="261" y="228" width="32" height="116" rx="2" fill="#2ea043"/>
+      <text x="277" y="220" text-anchor="middle" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="600">16.1s</text>
+      <rect x="301" y="103" width="32" height="241" rx="2" fill="#30363d"/>
+      <text x="317" y="95" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5">33.3s*</text>
+      <text x="297" y="366" text-anchor="middle" fill="#c9d1d9" font-size="11.5">safe_url</text>
 
-      <!-- Medium: 16.60s => h=240px, y=104 -->
-      <rect x="318" y="104" width="62" height="240" rx="3" fill="#30363d"/>
-      <text x="349" y="95" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.60s*</text>
-      <text x="349" y="366" text-anchor="middle" fill="#8b949e" font-size="12">Medium</text>
+      <!-- Group 3: tiny_lru (center 450): Off=2.30s (h=17, y=327), On=32.96s* (h=238, y=106) -->
+      <rect x="414" y="327" width="32" height="17" rx="2" fill="#2ea043"/>
+      <text x="430" y="319" text-anchor="middle" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="600">2.30s</text>
+      <rect x="454" y="106" width="32" height="238" rx="2" fill="#30363d"/>
+      <text x="470" y="98" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5">33.0s*</text>
+      <text x="450" y="366" text-anchor="middle" fill="#c9d1d9" font-size="11.5">tiny_lru</text>
 
-      <!-- High: 16.50s => h=238px, y=106 -->
-      <rect x="430" y="106" width="62" height="238" rx="3" fill="#30363d"/>
-      <text x="461" y="97" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.50s*</text>
-      <text x="461" y="366" text-anchor="middle" fill="#8b949e" font-size="12">High</text>
-
-      <!-- Legend / Footnote -->
-      <rect x="68" y="390" width="10" height="10" rx="2" fill="#2f81f7"/>
-      <text x="84" y="399" fill="#8b949e" font-size="11.5">Default (valid JSON)</text>
-      <rect x="218" y="390" width="10" height="10" rx="2" fill="#30363d"/>
-      <text x="234" y="399" fill="#8b949e" font-size="11.5">* Hit 1,024-token cap in &lt;think&gt;</text>
+      <!-- Legend -->
+      <rect x="68" y="390" width="10" height="10" rx="2" fill="#2ea043"/>
+      <text x="84" y="399" fill="#8b949e" font-size="11.5">Think Off — 3/3 PASS (19.3s total)</text>
+      <rect x="292" y="390" width="10" height="10" rx="2" fill="#30363d"/>
+      <text x="308" y="399" fill="#8b949e" font-size="11.5">* Think On — 0/3 (hit 2,048 tok cap)</text>
     </g>
 
-    <!-- Subtle vertical divider -->
     <line x1="564" y1="28" x2="564" y2="402" stroke="#21262d" stroke-width="1"/>
 
-    <!-- ==================== CHART B: Zen BiDi Latency (Log10 Y-axis) ==================== -->
-    <g transform="translate(0, 0)">
-      <text x="646" y="38" fill="#e6edf3" font-size="16" font-weight="600">Zen Browser WebDriver BiDi Latency</text>
-      <text x="646" y="58" fill="#7d8590" font-size="12">@mozilla/firefox-mcp v0.11.2 · headless example.com (ms, log₁₀ scale)</text>
+    <!-- ==================== CHART B: Zen Interactive BiDi E2E (Log10 Y-axis) ==================== -->
+    <g>
+      <text x="646" y="38" fill="#e6edf3" font-size="16" font-weight="600">Zen Interactive Form E2E (BiDi)</text>
+      <text x="646" y="58" fill="#7d8590" font-size="12">@mozilla/firefox-mcp v0.11.2 · local HTML fixture (ms, log₁₀ scale)</text>
 
-      <!-- Horizontal gridlines & Y ticks (x=646..1156, y=84..344, 65px/decade: 1..10,000 ms) -->
+      <!-- Gridlines: 1..10,000 ms => 65px/decade -->
       <g stroke="#21262d" stroke-width="1">
         <line x1="646" y1="84"  x2="1156" y2="84"/>
         <line x1="646" y1="149" x2="1156" y2="149"/>
         <line x1="646" y1="214" x2="1156" y2="214"/>
         <line x1="646" y1="279" x2="1156" y2="279"/>
       </g>
-      <!-- Axes -->
       <line x1="646" y1="84" x2="646" y2="344" stroke="#30363d" stroke-width="1"/>
       <line x1="646" y1="344" x2="1156" y2="344" stroke="#30363d" stroke-width="1"/>
 
-      <!-- Y-axis tick labels -->
       <g fill="#7d8590" font-family="Cascadia Mono, Consolas, monospace" font-size="11" text-anchor="end">
         <text x="636" y="88">10s</text>
         <text x="636" y="153">1s</text>
@@ -92,47 +84,36 @@
         <text x="636" y="348">1ms</text>
       </g>
 
-      <!-- 7 columns across x=646..1156 (width=510, step=72.8, bar width=42) -->
-      <!-- get_page_text: 4ms (h=39, y=305) -->
-      <rect x="661" y="305" width="42" height="39" rx="3" fill="#2ea043"/>
-      <text x="682" y="297" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">4</text>
-      <text x="682" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">page_text</text>
+      <!-- 5 columns evenly spaced across x=646..1156 (step=102, bar width=56) -->
+      <!-- page_text: 2ms (log10=0.301 => h=20, y=324) -->
+      <rect x="679" y="324" width="56" height="20" rx="3" fill="#2ea043"/>
+      <text x="707" y="315" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11.5" font-weight="600">2 ms</text>
+      <text x="707" y="366" text-anchor="middle" fill="#8b949e" font-size="11.5">page_text</text>
 
-      <!-- evaluate_script: 5ms (h=45, y=299) -->
-      <rect x="734" y="299" width="42" height="45" rx="3" fill="#2ea043"/>
-      <text x="755" y="291" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">5</text>
-      <text x="755" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">eval_js</text>
+      <!-- snapshot: 9ms (log10=0.954 => h=62, y=282) -->
+      <rect x="781" y="282" width="56" height="62" rx="3" fill="#2ea043"/>
+      <text x="809" y="273" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11.5" font-weight="600">9 ms</text>
+      <text x="809" y="366" text-anchor="middle" fill="#8b949e" font-size="11.5">snapshot</text>
 
-      <!-- tools/list: 7ms (h=55, y=289) -->
-      <rect x="807" y="289" width="42" height="55" rx="3" fill="#2ea043"/>
-      <text x="828" y="281" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">7</text>
-      <text x="828" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">tools/list</text>
+      <!-- click: 23ms (log10=1.362 => h=89, y=255) -->
+      <rect x="883" y="255" width="56" height="89" rx="3" fill="#2ea043"/>
+      <text x="911" y="246" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11.5" font-weight="600">23 ms</text>
+      <text x="911" y="366" text-anchor="middle" fill="#8b949e" font-size="11.5">click</text>
 
-      <!-- take_snapshot: 13ms (h=72, y=272) -->
-      <rect x="880" y="272" width="42" height="72" rx="3" fill="#2ea043"/>
-      <text x="901" y="264" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">13</text>
-      <text x="901" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">snapshot</text>
+      <!-- fill: 33ms (log10=1.519 => h=99, y=245) -->
+      <rect x="985" y="245" width="56" height="99" rx="3" fill="#2ea043"/>
+      <text x="1013" y="236" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11.5" font-weight="600">33 ms</text>
+      <text x="1013" y="366" text-anchor="middle" fill="#8b949e" font-size="11.5">fill</text>
 
-      <!-- close_session: 139ms (h=139, y=205) -->
-      <rect x="953" y="205" width="42" height="139" rx="3" fill="#2f81f7"/>
-      <text x="974" y="197" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">139</text>
-      <text x="974" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">close</text>
+      <!-- new_page (cold): 1676ms (log10=3.224 => h=210, y=134) -->
+      <rect x="1087" y="134" width="56" height="210" rx="3" fill="#2f81f7"/>
+      <text x="1115" y="125" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11.5" font-weight="600">1,676 ms</text>
+      <text x="1115" y="366" text-anchor="middle" fill="#8b949e" font-size="11.5">new_page</text>
 
-      <!-- initialize: 675ms (h=184, y=160) -->
-      <rect x="1026" y="160" width="42" height="184" rx="3" fill="#2f81f7"/>
-      <text x="1047" y="152" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">675</text>
-      <text x="1047" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">init</text>
-
-      <!-- new_page (cold): 1924ms (h=213, y=131) -->
-      <rect x="1099" y="131" width="42" height="213" rx="3" fill="#2f81f7"/>
-      <text x="1120" y="123" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">1,924</text>
-      <text x="1120" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">new_page</text>
-
-      <!-- Legend -->
       <rect x="646" y="390" width="10" height="10" rx="2" fill="#2ea043"/>
-      <text x="662" y="399" fill="#8b949e" font-size="11.5">Hot DOM / metadata ops (&lt; 15 ms)</text>
-      <rect x="880" y="390" width="10" height="10" rx="2" fill="#2f81f7"/>
-      <text x="896" y="399" fill="#8b949e" font-size="11.5">Cold lifecycle ops (launch / init / close)</text>
+      <text x="662" y="399" fill="#8b949e" font-size="11.5">Interactive DOM ops (≤ 33 ms)</text>
+      <rect x="866" y="390" width="10" height="10" rx="2" fill="#2f81f7"/>
+      <text x="882" y="399" fill="#8b949e" font-size="11.5">Cold headless browser launch</text>
     </g>
   </g>
 

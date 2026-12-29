@@ -47,7 +47,6 @@ from safety import (
 )
 from win_screen import (
     capture_screen_frame,
-    capture_screen_png,
     enable_dpi_awareness,
     exclude_from_capture,
     execute_action,
@@ -72,7 +71,6 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWA_BORDER_COLOR = 34
-DWMWA_CAPTION_COLOR = 35
 DWMWA_SYSTEMBACKDROP_TYPE = 38
 DWMWCP_ROUND = 2
 DWMSBT_TRANSIENTWINDOW = 3  # Acrylic frosted glass
@@ -97,7 +95,6 @@ class WINDOWCOMPOSITIONATTRIBDATA(ctypes.Structure):
 
 WCA_ACCENT_POLICY = 19
 ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
-ACCENT_ENABLE_BLURBEHIND = 3
 
 # Liquid Glass color tokens (pure neutral R=G=B — zero pink/purple tint!)
 GLASS_BG = "#161616"
@@ -126,11 +123,9 @@ TRANSPARENT_KEY = "#010203"
 PILL_W_IDLE = 310     # Compact floating pill when resting (includes Think toggle)
 PILL_W_FOCUS = 400    # Immediately widens when clicked/focused
 PILL_W_MAX = 578      # Expands horizontally up to here, then grows downwards!
-PILL_W = PILL_W_IDLE
 PILL_H_MIN = 44
 PILL_H_MAX = 200
 PILL_RADIUS = 22      # Full stadium semicircle ends at 44px height
-PILL_H = PILL_H_MIN
 CHIP_W = 56
 CHIP_H = 22
 THINK_ON_LEVEL = "medium"
@@ -1057,7 +1052,7 @@ class SkybarApp:
     @staticmethod
     def _ensure_ollama_running() -> bool:
         """Start local Ollama with tuned Skybar env vars if it is not already listening."""
-        if ollama_client.list_models():
+        if ollama_client.is_ollama_alive():
             return True
         candidates = [
             Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
@@ -1086,7 +1081,7 @@ class SkybarApp:
             return False
         for _ in range(12):
             time.sleep(0.5)
-            if ollama_client.list_models():
+            if ollama_client.is_ollama_alive():
                 return True
         return False
 

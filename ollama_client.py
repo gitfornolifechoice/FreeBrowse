@@ -112,6 +112,16 @@ ACTION_SCHEMA = {
 _JSON_BLOCK_RE = re.compile(r"\{[\s\S]*\}")
 
 
+def is_ollama_alive(timeout: float = 1.5) -> bool:
+    """Return True only if the local Ollama HTTP API actually responds."""
+    try:
+        req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return getattr(resp, "status", 200) == 200
+    except Exception:
+        return False
+
+
 def list_models(timeout: float = 3.0) -> List[str]:
     try:
         req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
@@ -175,8 +185,8 @@ def parse_action_json(text: str) -> Optional[dict]:
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
         cleaned = re.sub(r"\s*```$", "", cleaned).strip()
-    # Repair common missing-"y" typo like: "x": 163, 127,
-    repaired = re.sub(r'("x"\s*:\s*\d+)\s*,\s*(\d+)\s*(?=[,}])', r'\1, "y": \2', cleaned)
+    # Repair common missing-"y" typo like: "x": 163, 127, or "x": 163.5, 127.2,
+    repaired = re.sub(r'("x"\s*:\s*-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*(?=[,}])', r'\1, "y": \2', cleaned)
     for candidate in (cleaned, repaired):
         try:
             obj = json.loads(candidate)
@@ -184,6 +194,21 @@ def parse_action_json(text: str) -> Optional[dict]:
                 return _normalize_action_obj(obj)
         except json.JSONDecodeError:
             pass
+    # Scan all balanced JSON objects so prose/multiple objects never break greedy regex extraction.
+    decoder = json.JSONDecoder()
+    for src in (repaired, cleaned):
+        pos = 0
+        while True:
+            idx = src.find("{", pos)
+            if idx < 0:
+                break
+            try:
+                obj, end = decoder.raw_decode(src, idx)
+                if isinstance(obj, dict) and "action" in obj:
+                    return _normalize_action_obj(obj)
+                pos = end
+            except json.JSONDecodeError:
+                pos = idx + 1
     match = _JSON_BLOCK_RE.search(repaired)
     if match:
         try:
@@ -193,7 +218,7 @@ def parse_action_json(text: str) -> Optional[dict]:
         except json.JSONDecodeError:
             pass
     # Don't disguise broken JSON as a fake "done" summary
-    if cleaned.startswith("{"):
+    if "{" in cleaned:
         return None
     return {"action": "done", "summary": cleaned}
 
@@ -292,7 +317,7 @@ def stream_vision_step(
         "stream": True,
         "think": effective_think,
         "keep_alive": "10m",
-    "format": ACTION_SCHEMA,
+        "format": ACTION_SCHEMA,
         "options": {
             "num_ctx": SKYBAR_NUM_CTX,
             "temperature": cfg["temperature"],
@@ -323,7 +348,7 @@ def stream_vision_step(
             "think": False,
             "keep_alive": "10m",
             "format": ACTION_SCHEMA,
-        "options": {
+            "options": {
                 "num_ctx": SKYBAR_NUM_CTX,
                 "temperature": 0.15,
                 "top_k": 20,

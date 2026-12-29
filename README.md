@@ -16,10 +16,10 @@
 
   <p>
     <a href="#-architecture">Architecture</a> ·
-    <a href="#-benchmarks">Benchmarks</a> ·
+    <a href="#benchmarks">Benchmarks</a> ·
+    <a href="#-audit--stress-tests">Audit &amp; Stress Tests</a> ·
     <a href="#-features">Features</a> ·
     <a href="#-quick-start">Quick Start</a> ·
-    <a href="#-safety--controls">Safety</a> ·
     <a href="#-license">License</a>
   </p>
 </div>
@@ -44,7 +44,7 @@ flowchart LR
     R -->|"Native Apps & Window Mgmt"| W["windows-use 0.8.1 (.venv-wu)"]
     C -->|"DOM/CDP + 32×38 Cursor"| CB["Brave / Chrome"]
     F -->|"WebDriver BiDi (28 tools)"| FB["Zen / Firefox"]
-    W -->|"UIA + Set-of-Mark"| WB["Paint / Explorer / Settings / OS"]
+    W -->|"UIA + Set-of-Mark"| WB["VS Code / PowerShell / Paint / OS"]
     C --> O["Local Ollama (qwen3.5-skybar:9b · 64k ctx · 100% GPU)"]
     F --> O
     W --> O
@@ -52,10 +52,10 @@ flowchart LR
 
 | Engine | Triggers | Protocol | Toolset Isolation |
 | :--- | :--- | :--- | :--- |
-| **Chromium** (`hermes_bridge.py`) | URLs, tabs, searches, Brave/Chrome, abstract DMs (`"message Alex"`) | CDP DOM + `see()` vision + `32×38` SVG cursor | `-t browser,terminal,vision` — excludes `mcp__firefox__*` (zero tool collision / lower prefill) |
-| **Gecko** (`hermes_bridge.py`) | Explicit Zen / Firefox prompts (`"open zen and go to youtube"`) | WebDriver BiDi via `@mozilla/firefox-mcp` (`28` tools) | `-t firefox,terminal,vision` — isolated `--autoProfile` leaves daily Zen untouched |
+| **Chromium** (`hermes_bridge.py`) | URLs, tabs, docs, GitHub, Brave/Chrome, abstract DMs | CDP DOM + `see()` vision + `32×38` SVG cursor | `-t browser,terminal,vision` — excludes `mcp__firefox__*` (zero collision / lower prefill) |
+| **Gecko** (`hermes_bridge.py`) | Explicit Zen / Firefox / LibreWolf prompts | WebDriver BiDi via `@mozilla/firefox-mcp` (`28` tools) | `-t firefox,terminal,vision` — isolated `--autoProfile` leaves daily Zen untouched |
 | **Dual-Browser** | Prompts naming both Chromium & Zen/Firefox | Both engines side by side | `-t browser,firefox,terminal,vision` |
-| **Desktop** (`wu_worker.py`) | Paint, Notepad, Explorer, Settings, OS/window controls | Windows UIA + Set-of-Mark + `LoopGuard` | Lazy-started `.venv-wu` worker kept warm after first desktop task |
+| **Desktop** (`wu_worker.py`) | VS Code, PowerShell, Paint, Explorer, Settings, window mgmt | Windows UIA + Set-of-Mark + `LoopGuard` | Lazy-started `.venv-wu` worker kept warm after first desktop task |
 
 ---
 
@@ -67,56 +67,71 @@ flowchart LR
 
 <sub>Measured 2026-12-30 on Windows 11 · RTX 5070 Ti Laptop GPU (12,227 MiB) · 16.6 GB RAM · qwen3.5-skybar:9b (6.9 GB, 100% GPU, 65,536 ctx, llamacpp) · Zen 1.28b (Gecko 162.0.2) · @mozilla/firefox-mcp v0.11.2.</sub>
 
-### 1. Auto-Router Microbenchmark (`classify_backend` + `classify_browser_engine`)
+### 1. Agentic Coding Benchmark (`Think Off` vs `Think On`)
 
-| Metric | Result |
+Real unit-tested Python tasks executed automatically (`exec` + assertions, `max_tokens=2048`, warm GPU):
+
+| Task | Think **Off** (`none`) | Think **On** (`medium`) |
+| :--- | ---: | ---: |
+| `binary_search_bugfix` | **0.87 s** (`27` tok) · PASS | 31.74 s (`2,048` tok) · hit cap in `<think>` |
+| `safe_url_validator` | **16.10 s** (`995` tok) · PASS | 33.33 s (`2,048` tok) · hit cap in `<think>` |
+| `lru_bounded_cache` | **2.30 s** (`143` tok) · PASS | 32.96 s (`2,048` tok) · hit cap in `<think>` |
+| **Total / Pass Rate** | **19.27 s · 3 / 3 (100%)** | 98.03 s · 0 / 3 (0%) |
+
+> On `qwen3.5-skybar:9b`, **`Think Off`** (`reasoning_effort: "none"`) also beat `Low`/`Medium`/`High` on JSON action routing (**`0.75 s`** vs `16.42–16.60 s`, **~22× faster**). That's why the UI uses a simple **Think On / Off** toggle defaulting to **Off**.
+
+### 2. Zen Browser Interactive BiDi E2E (`@mozilla/firefox-mcp`, local HTML fixture)
+
+| Step | Latency | Result |
+| :--- | ---: | :--- |
+| `new_page(file://...)` *(cold launch)* | **1,676 ms** | Loaded local test app |
+| `take_snapshot()` | **9 ms** | Parsed interactive input + button UIDs |
+| `fill_by_uid("stress-ok-42")` | **33 ms** | Populated input field |
+| `click_by_uid("Run")` | **23 ms** | Triggered JS click handler |
+| `get_page_text()` | **2 ms** | Verified `"RAN:stress-ok-42"` |
+
+<sub>Earlier cold lifecycle check: MCP `initialize` `675 ms`, `tools/list` (`28` tools) `7 ms`, `evaluate_script` `5 ms`, `close_firefox_session` `139 ms`. Prior saved Chromium CDP batch logs: `32 / 39` raw entries (including pre-fix runs), median `42.8 s`, fastest `21.4 s`, median `6.0` steps.</sub>
+
+### 3. Footprint
+
+| Metric | Value |
 | :--- | ---: |
-| Routing accuracy | **29 / 29 (100%)** |
-| Average latency (500 passes × 29 prompts = 14,500 calls) | **9.92 µs / prompt** |
-| Throughput | **100,791 prompts / sec** |
+| Python codebase | **8 files · 4,396 LOC** |
+| UI shell third-party pip deps | **0** (pure stdlib `tkinter` + `ctypes`) |
+| Packaged `HermesSkybar.exe` | **12.53 MB** (`12,529,404` bytes · `930` Tcl/Tk entries) |
 
-### 2. Local LLM Inference — Thinking Effort Sweep (`qwen3.5-skybar:9b` @ `64k` ctx)
+---
 
-Same structured JSON routing prompt (`max_tokens=1024`, warm GPU, zero model reload):
+## 🛡 Audit & Stress Tests
 
-| Dropdown Mode | API `reasoning_effort` | Wall Time | Tokens | Speed | Reasoning Chars | Status |
-| :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| **Off** *(default)* | `none` | **0.75 s** *(avg of 0.73s, 0.76s)* | 39.5 | 53.0 tok/s | 0 | Valid JSON returned |
-| **Low** | `low` | 16.42 s | 1,024 | 62.3 tok/s | 4,234 | Hit token cap in `<think>` |
-| **Medium** | `medium` | 16.60 s | 1,024 | 61.7 tok/s | 4,384 | Hit token cap in `<think>` |
-| **High** | `high` | 16.50 s | 1,024 | 62.1 tok/s | 4,300 | Hit token cap in `<think>` |
+Ran a static AST/security audit + adversarial stress suite on `2026-12-30` — **0** unused imports, **0** unused constants, **0** bare `except:`, **0** `shell=True`, **0** `eval`/`exec`, **0** missing HTTP timeouts.
 
-> Ollama's `/v1/chat/completions` ignores `think: false` — only `reasoning_effort: "none"` disables thinking. Because `Low`, `Medium`, and `High` behaved identically in practice (`~16.4–16.6s`), the UI exposes a simple **Think On / Off** toggle (`Off` = `none`, `On` = `medium`, **~22× faster** with `Off`).
+| Suite | Result |
+| :--- | :--- |
+| Adversarial & coding router (53 prompts incl. 10 KB fuzz, unicode, prompt injection) | **53 / 53 (100%)** · `23.07 µs/prompt` (`9.92 µs` on normal 29-case set) |
+| URL & safety fuzz (`javascript:`, `vbscript:`, `file://`, `data:`, CRLF, null byte, overlay self-click) | **17 / 17 blocked · 4 / 4 allowed · self-click blocked** |
+| Malformed LLM JSON / `NaN` / `Inf` / missing `drag` `x2,y2` / `LoopGuard` ping-pong & stall abort | **PASS** |
+| `AuditLogger` concurrent rotation race (8 threads × 250 writes across `MAX_BYTES`) | **PASS (0 errors, valid JSONL)** |
+| `_filter_hermes_line()` ANSI / emoji / `🔌` MCP / 5 KB line fuzz | **PASS (18 × 2 modes)** |
 
-### 3. Zen Browser WebDriver BiDi (`@mozilla/firefox-mcp`, headless)
-
-| Operation | Latency | Notes |
-| :--- | ---: | :--- |
-| `initialize` (MCP stdio handshake) | **675 ms** | Protocol `2024-11-05` |
-| `tools/list` | **7 ms** | `28` tools registered |
-| `new_page("https://example.com")` | **1,924 ms** | Cold headless Zen BiDi launch + load |
-| `get_page_text()` | **4 ms** | `944` chars extracted |
-| `take_snapshot()` | **13 ms** | Full interactive DOM tree |
-| `evaluate_script("() => document.title")` | **5 ms** | Verified `"Example Domain"` |
-| `close_firefox_session()` | **139 ms** | Clean shutdown, `0` leftover PIDs |
-
-### 4. Historical Chromium CDP Run Log & Footprint
-
-| Metric | Value | Notes |
-| :--- | ---: | :--- |
-| Prior saved Chromium CDP batch logs | **32 / 39 entries** | Across 6 raw batch files (includes early pre-fix runs before `read_section` & AST guard fixes) |
-| Prior passing task median / fastest | **42.8 s / 21.4 s** | Median `6.0` tool steps |
-| Repository Python code | **8 files · 4,505 LOC** | Pure stdlib UI (`0` third-party pip deps) |
-| Packaged `HermesSkybar.exe` | **12.53 MB** | `12,531,430` bytes · `930` Tcl/Tk entries · `22 KB` multi-size `.ico` |
+### Key Bugs Fixed in Audit
+- **`_ensure_ollama_running()` never launched Ollama** because `ollama_client.list_models()` returned fallback model names when port `11434` was down — added real HTTP `is_ollama_alive()`.
+- **`AuditLogger` rotation race** under concurrent writes — guarded rotate + append with `threading.Lock()`.
+- **`open_url` scheme bypass** (`vbscript:foo.bar`, CRLF/null bytes, empty hosts) — replaced ad-hoc prefix checks with shared strict `normalize_http_url()` using `urllib.parse.urlparse`.
+- **`drag` mixed pixel/normalized defaults & stuck mouse risk** — fixed `x2`/`y2` defaults to normalized coords and wrapped `LEFTDOWN`→`LEFTUP` in `try/finally`.
+- **Non-BMP emoji typing & `NaN`/`Inf` crashes** — UTF-16 surrogate encoding in `_type_unicode()`, `_safe_float`/`_safe_int` guards across `safety.py` and `win_screen.py`.
+- **`parse_action_json` multi-object & float missing-`y` typos** — added balanced `raw_decode` scanning and float repair regex.
+- **`wu_worker.py` crash on non-dict JSON stdin** — added `isinstance(req, dict)` guard.
+- **Dead code cleanup** — removed unused `capture_screen_png` import and unused constants (`DWMWA_CAPTION_COLOR`, `ACCENT_ENABLE_BLURBEHIND`, `PILL_W`, `PILL_H`, `MODE_SANDBOX`).
 
 ---
 
 ## ✨ Features
 
-- **Liquid Glass Stadium Pill** (`app.py`, `glass_icons.py`) — pure neutral SDF anti-aliased dark glass (`304 → 394 → 572px`), downward spring expansion, `WDA_EXCLUDEFROMCAPTURE` (invisible to screenshots/screen recordings).
-- **Think Mode Toggle** — single-click pill chip beside `→` switches **Think Off** (`none`, fastest default) ↔ **Think On** (`medium`), persisted in `sandbox\skybar_prefs.json` (no dropdown needed since `low`/`medium`/`high` measured identically).
+- **Liquid Glass Stadium Pill** (`app.py`, `glass_icons.py`) — pure neutral SDF anti-aliased dark glass (`310 → 400 → 578px`), downward spring expansion, `WDA_EXCLUDEFROMCAPTURE`.
+- **Think Mode Toggle** — single-click chip beside `→` switches **Think Off** (`none`, fastest default) ↔ **Think On** (`medium`), persisted in `sandbox\skybar_prefs.json`.
 - **Hybrid DOM + Vision** — exact DOM refs first (`page_list`, `read_section`, `click_ref`, `fill_ref`, `take_snapshot`, `click_by_uid`), with `see()` / `screenshot_page` fallback and a visible `32×38` SVG cursor in Chromium.
-- **Durable `GOAL.md` Anchor** — writes `sandbox\GOAL.md` before every run (`read_goal()` / `update_goal()` exposed in `browser_exec`, `SKYBAR_GOAL_FILE` passed to both backends) plus `proactive_prune_tokens: 24000` to keep long runs anchored.
+- **Durable `GOAL.md` Anchor** — writes `sandbox\GOAL.md` before every run (`read_goal()` / `update_goal()` exposed in `browser_exec`, `SKYBAR_GOAL_FILE` passed to both backends) plus `proactive_prune_tokens: 24000`.
 - **Memory & Log Hardening** — LRU `_bg_cache` (`48` entries), `500`-line UI log cap, rotating logs (`skybar_live.log` @ `2 MB`, `session_log.jsonl` @ `5 MB`), Win32 single-instance mutex (`Local\HermesSkybarSingleInstance`).
 
 ---
@@ -131,31 +146,22 @@ Same structured JSON routing prompt (`max_tokens=1024`, warm GPU, zero model rel
   - `mcp_servers.firefox` pointing to Node + `@mozilla/firefox-mcp` (`--firefoxPath "C:\Program Files\Zen Browser\zen.exe" --autoProfile`).
 - **Optional Desktop Engine:** `.venv-wu\` with `windows-use 0.8.1` next to `wu_worker.py`.
 
-### Run
-- **Standalone EXE:** Double-click **`HermesSkybar.exe`** inside this folder (auto-starts Ollama with tuned env vars if stopped and enforces a single instance). Download from Releases or build locally below.
+### Run & Build
+- **Standalone EXE:** Double-click **`HermesSkybar.exe`** inside this folder (auto-starts Ollama if stopped and enforces a single instance).
 - **From source:** Double-click **`launch_skybar.bat`** or run `pythonw app.py`.
-
-### Build `HermesSkybar.exe`
-```powershell
-python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --noconsole `
-  --name HermesSkybar --icon skybar.ico --distpath . --paths . app.py
-```
-
-> **Note:** `HermesSkybar.exe` bundles only the UI shell, auto-router, icon, and safety layer (`12.53 MB`). External runtimes (`Ollama`, `Hermes CLI`, `Node + @mozilla/firefox-mcp`, and `.venv-wu\`) remain separate so they update cleanly and avoid multi-GB decompression on launch.
+- **Rebuild EXE:**
+  ```powershell
+  python -m pip install pyinstaller
+  python -m PyInstaller --noconfirm --clean --onefile --noconsole `
+    --name HermesSkybar --icon skybar.ico --distpath . --paths . app.py
+  ```
 
 ---
 
-## 🛡 Safety & Controls
+## Safety & Controls
 
-| Trigger | Action |
-| :--- | :--- |
-| **`Esc`** anywhere | Instant emergency stop on the active backend |
-| **`■`** button | Instant stop |
-| Mouse at **top-left `(0, 0)`** for `0.35s` | Debounced hardware failsafe stop |
-
+- **`Esc`** anywhere, **`■`** button, or hold **mouse at top-left `(0, 0)` for `0.35s`** = emergency stop on the active backend.
 - Runs with **normal Windows user permissions** (never admin/elevated).
-- All logs, `GOAL.md`, preferences, and `.venv-wu\` are gitignored — zero personal session data is ever committed.
 - **Maintenance note:** Updating Hermes or reinstalling `@mozilla/firefox-mcp` may overwrite local patches (`browser_harness\run.py`, `tools\browser_use_cli.py`, `hermes_cli\browser_connect.py`, and `@mozilla/firefox-mcp\dist\index.js` Gecko `application.ini` detection).
 
 ---

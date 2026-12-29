@@ -43,6 +43,8 @@ def _main() -> None:
             req = json.loads(raw)
         except json.JSONDecodeError:
             continue
+        if not isinstance(req, dict):
+            continue
         cmd = req.get("cmd")
         if cmd == "quit":
             break

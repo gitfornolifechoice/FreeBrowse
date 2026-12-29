@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import math
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,7 @@ import shutil
 import struct
 import subprocess
 import time
+from urllib.parse import urlparse
 import webbrowser
 import zlib
 from typing import Optional, Tuple
@@ -444,11 +446,14 @@ def _type_unicode(text: str) -> None:
         if ch == "\n":
             _send_input(_key_event(vk=0x0D), _key_event(vk=0x0D, flags=KEYEVENTF_KEYUP))
         else:
-            code = ord(ch)
-            _send_input(
-                _key_event(scan=code, flags=KEYEVENTF_UNICODE),
-                _key_event(scan=code, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
-            )
+            # KEYEVENTF_UNICODE expects UTF-16 code units (surrogate pairs for non-BMP chars like emoji).
+            u16 = ch.encode("utf-16-le")
+            for i in range(0, len(u16), 2):
+                code = u16[i] | (u16[i + 1] << 8)
+                _send_input(
+                    _key_event(scan=code, flags=KEYEVENTF_UNICODE),
+                    _key_event(scan=code, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
+                )
         time.sleep(0.008)
 
 
@@ -475,10 +480,53 @@ def _press_hotkey(keys: list[str]) -> None:
         time.sleep(0.02)
 
 
+def _safe_float(val, default: float) -> float:
+    try:
+        f = float(val)
+        return f if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(val, default: int) -> int:
+    try:
+        f = float(val)
+        return int(round(f)) if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def normalize_http_url(raw_url: str) -> Optional[str]:
+    """Validate and normalize an http(s) URL; returns None for unsafe/malformed schemes."""
+    u = str(raw_url or "").strip()
+    if not u or any(ord(ch) < 32 or ch in ("\r", "\n", "\t") for ch in u):
+        return None
+    if "://" not in u:
+        # Reject non-web schemes like javascript:, vbscript:, file:, data:, mailto:, cmd:
+        first_seg = u.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+        if ":" in first_seg:
+            return None
+        if "." in first_seg and re.match(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$", first_seg):
+            u = "https://" + u
+        else:
+            return None
+    try:
+        parsed = urlparse(u)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    return u
+
+
 def norm_to_px(x_norm: float, y_norm: float, orig_w: int, orig_h: int) -> Tuple[int, int]:
     """Convert normalized [0..1000] coordinates to clamped pixel coords."""
-    x = int(round(max(0.0, min(1000.0, float(x_norm))) / 1000.0 * (orig_w - 1)))
-    y = int(round(max(0.0, min(1000.0, float(y_norm))) / 1000.0 * (orig_h - 1)))
+    w = max(1, int(orig_w))
+    h = max(1, int(orig_h))
+    xn = max(0.0, min(1000.0, _safe_float(x_norm, 500.0)))
+    yn = max(0.0, min(1000.0, _safe_float(y_norm, 500.0)))
+    x = int(round(xn / 1000.0 * (w - 1)))
+    y = int(round(yn / 1000.0 * (h - 1)))
     return x, y
 
 
@@ -602,11 +650,9 @@ def find_browser_exe(preferred: str = "") -> Optional[str]:
 
 def open_url(url: str, preferred_browser: str = "") -> str:
     """Open an http/https URL directly in a real browser exe (avoids Windows 'pick an app' dialog)."""
-    u = str(url or "").strip()
-    if u and "://" not in u and "." in u and not u.lower().startswith(("file:", "javascript:", "data:", "cmd:")):
-        u = "https://" + u
-    if not u.lower().startswith(("http://", "https://")):
-        return f"Blocked non-http(s) URL: {u!r}"
+    u = normalize_http_url(url)
+    if not u:
+        return f"Blocked non-http(s) URL: {url!r}"
     exe = find_browser_exe(preferred_browser)
     try:
         if exe:
@@ -661,14 +707,18 @@ def execute_action(action: dict, orig_w: int, orig_h: int, preferred_browser: st
         return f"Moved to ({ax}, {ay})"
 
     if kind == "drag":
-        x1, y1 = norm_to_px(action.get("x", 500), action.get("y", 500), orig_w, orig_h)
-        x2, y2 = norm_to_px(action.get("x2", x1), action.get("y2", y1), orig_w, orig_h)
+        nx1, ny1 = action.get("x", 500), action.get("y", 500)
+        x1, y1 = norm_to_px(nx1, ny1, orig_w, orig_h)
+        x2, y2 = norm_to_px(action.get("x2", nx1), action.get("y2", ny1), orig_w, orig_h)
         _move_to(x1, y1, steps=10, duration_s=0.14)
         _mouse_event(MOUSEEVENTF_LEFTDOWN, x=x1, y=y1)
-        time.sleep(0.06)
-        _move_to(x2, y2, steps=18, duration_s=0.28)
-        time.sleep(0.05)
-        _mouse_event(MOUSEEVENTF_LEFTUP, x=x2, y=y2)
+        try:
+            time.sleep(0.06)
+            _move_to(x2, y2, steps=18, duration_s=0.28)
+            time.sleep(0.05)
+        finally:
+            # Never leave the left mouse button stuck down if movement fails.
+            _mouse_event(MOUSEEVENTF_LEFTUP, x=x2, y=y2)
         ax, ay = get_cursor_pos()
         return f"Dragged ({x1}, {y1}) -> ({ax}, {ay})"
 
@@ -692,7 +742,7 @@ def execute_action(action: dict, orig_w: int, orig_h: int, preferred_browser: st
         if "x" in action and "y" in action:
             x, y = norm_to_px(action["x"], action["y"], orig_w, orig_h)
             _move_to(x, y)
-        raw_dy = int(action.get("dy", 4))
+        raw_dy = _safe_int(action.get("dy", 4), 4)
         direction = str(action.get("direction", "")).strip().lower()
         if direction == "down":
             dy = -max(1, abs(raw_dy))
@@ -705,7 +755,7 @@ def execute_action(action: dict, orig_w: int, orig_h: int, preferred_browser: st
         return f"Scrolled {dir_lbl} ({abs(dy)} ticks)"
 
     if kind == "wait":
-        secs = max(0.2, min(5.0, float(action.get("seconds", 1.0))))
+        secs = max(0.2, min(5.0, _safe_float(action.get("seconds", 1.0), 1.0)))
         time.sleep(secs)
         return f"Waited {secs:.1f}s"
 
