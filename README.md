@@ -59,13 +59,13 @@ flowchart LR
 
 ---
 
-## 📊 Benchmarks
+## Benchmarks
 
 <div align="center">
-  <img src="assets/benchmarks.svg" alt="FreeBrowse Live Benchmark Results" width="100%" />
+  <img src="assets/benchmarks.svg" alt="FreeBrowse Benchmark Graphs" width="100%" />
 </div>
 
-> **Testbed:** Windows 11 · `NVIDIA GeForce RTX 5070 Ti Laptop GPU` (`12,227 MiB` VRAM) · `16.6 GB` RAM · `qwen3.5-skybar:9b` (`6.9 GB`, `100% GPU`, `65,536` ctx, `llamacpp`) · Zen Browser `1.28b` (Gecko `162.0.2`) · `@mozilla/firefox-mcp v0.11.2` · Measured `2026-12-30`.
+<sub>Measured 2026-12-30 on Windows 11 · RTX 5070 Ti Laptop GPU (12,227 MiB) · 16.6 GB RAM · qwen3.5-skybar:9b (6.9 GB, 100% GPU, 65,536 ctx, llamacpp) · Zen 1.28b (Gecko 162.0.2) · @mozilla/firefox-mcp v0.11.2.</sub>
 
 ### 1. Auto-Router Microbenchmark (`classify_backend` + `classify_browser_engine`)
 

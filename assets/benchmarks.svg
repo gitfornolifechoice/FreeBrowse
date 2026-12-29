@@ -1,361 +1,140 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 616" width="1280" height="616" role="img" aria-label="FreeBrowse Live Benchmark Snapshot">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="FreeBrowse Benchmark Graphs">
   <defs>
-    <!-- Deep obsidian Liquid Glass canvas -->
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#05060a"/>
-      <stop offset="50%" stop-color="#090c14"/>
-      <stop offset="100%" stop-color="#07090f"/>
-    </linearGradient>
-
-    <!-- Restrained ambient aurora glows -->
-    <radialGradient id="auroraBlue" cx="26%" cy="18%" r="45%">
-      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.20"/>
-      <stop offset="65%" stop-color="#3b82f6" stop-opacity="0.03"/>
-      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="auroraGreen" cx="12%" cy="62%" r="36%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="auroraViolet" cx="82%" cy="22%" r="40%">
-      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="auroraAmber" cx="68%" cy="76%" r="38%">
-      <stop offset="0%" stop-color="#f97316" stop-opacity="0.11"/>
-      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Subtle per-KPI corner glows -->
-    <radialGradient id="kpiGlowGreen" cx="15%" cy="0%" r="75%">
-      <stop offset="0%" stop-color="#34d399" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="kpiGlowBlue" cx="15%" cy="0%" r="75%">
-      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.15"/>
-      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="kpiGlowOrange" cx="15%" cy="0%" r="75%">
-      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#fb923c" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="kpiGlowViolet" cx="15%" cy="0%" r="75%">
-      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Frosted glass card fills & specular rim strokes -->
-    <linearGradient id="glassCard" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.085"/>
-      <stop offset="42%" stop-color="#ffffff" stop-opacity="0.038"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.022"/>
-    </linearGradient>
-    <linearGradient id="glassStroke" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.26"/>
-      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.07"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.12"/>
-    </linearGradient>
-
-    <!-- Refined jewel-tone bar gradients -->
-    <linearGradient id="barEmerald" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#6ee7b7"/>
-    </linearGradient>
-    <linearGradient id="barAmber" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#7c2d12" stop-opacity="0.95"/>
-      <stop offset="55%" stop-color="#d97706"/>
-      <stop offset="100%" stop-color="#fcd34d"/>
-    </linearGradient>
-    <linearGradient id="barCoral" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#7f1d1d" stop-opacity="0.95"/>
-      <stop offset="55%" stop-color="#ea580c"/>
-      <stop offset="100%" stop-color="#fdba74"/>
-    </linearGradient>
-    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#1d4ed8"/>
-      <stop offset="60%" stop-color="#3b82f6"/>
-      <stop offset="100%" stop-color="#93c5fd"/>
-    </linearGradient>
-    <linearGradient id="barIndigo" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#4338ca"/>
-      <stop offset="100%" stop-color="#a5b4fc"/>
-    </linearGradient>
-    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
-    </linearGradient>
-
-    <!-- Soft dot matrix texture -->
-    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="0.8" fill="#ffffff" fill-opacity="0.045"/>
-    </pattern>
-
-    <!-- Subtle glow filters for hero winners -->
-    <filter id="glowEmerald" x="-60%" y="-80%" width="220%" height="260%">
-      <feGaussianBlur stdDeviation="5" result="b"/>
-      <feMerge>
-        <feMergeNode in="b"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="glowBlueSoft" x="-20%" y="-80%" width="140%" height="260%">
-      <feGaussianBlur stdDeviation="4" result="b"/>
-      <feMerge>
-        <feMergeNode in="b"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="cardShadow" x="-8%" y="-12%" width="116%" height="132%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.48"/>
-    </filter>
-
-    <clipPath id="outerClip">
-      <rect width="1280" height="616" rx="24"/>
+    <clipPath id="frame">
+      <rect width="1200" height="430" rx="12"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#outerClip)">
-    <!-- Canvas background + ambient aurora + subtle dot matrix -->
-    <rect width="1280" height="616" fill="url(#bg)"/>
-    <rect width="1280" height="616" fill="url(#auroraBlue)"/>
-    <rect width="1280" height="616" fill="url(#auroraGreen)"/>
-    <rect width="1280" height="616" fill="url(#auroraViolet)"/>
-    <rect width="1280" height="616" fill="url(#auroraAmber)"/>
-    <rect width="1280" height="616" fill="url(#dots)"/>
+  <g clip-path="url(#frame)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif">
+    <!-- Clean GitHub-dark surface matching README canvas -->
+    <rect width="1200" height="430" fill="#0d1117"/>
 
-    <!-- Top specular glass edge -->
-    <line x1="60" y1="1" x2="1220" y2="1" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1"/>
+    <!-- ==================== CHART A: LLM Action Latency (Linear Y-axis) ==================== -->
+    <g transform="translate(0, 0)">
+      <text x="68" y="38" fill="#e6edf3" font-size="16" font-weight="600">LLM Action Latency by Thinking Effort</text>
+      <text x="68" y="58" fill="#7d8590" font-size="12">qwen3.5-skybar:9b · 64k ctx · max_tokens=1024 (seconds, lower is better)</text>
 
-    <!-- Header -->
-    <g font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif">
-      <!-- Live status eyebrow -->
-      <g transform="translate(44, 30)">
-        <rect width="132" height="22" rx="11" fill="#10b981" fill-opacity="0.12" stroke="#34d399" stroke-opacity="0.32" stroke-width="1"/>
-        <circle cx="14" cy="11" r="3.5" fill="#34d399"/>
-        <text x="25" y="14.5" fill="#6ee7b7" font-size="10.5" font-weight="700" letter-spacing="0.8">LIVE BENCHMARK</text>
+      <!-- Horizontal gridlines & Y ticks (x=68..518, y=84..344, height=260, max=18s => 14.444px/s) -->
+      <g stroke="#21262d" stroke-width="1">
+        <line x1="68" y1="84"  x2="518" y2="84"/>
+        <line x1="68" y1="142" x2="518" y2="142"/>
+        <line x1="68" y1="200" x2="518" y2="200"/>
+        <line x1="68" y1="257" x2="518" y2="257"/>
+        <line x1="68" y1="315" x2="518" y2="315"/>
       </g>
-      <text x="44" y="88" fill="url(#titleGrad)" font-size="30" font-weight="700" letter-spacing="-0.8">Performance Snapshot</text>
+      <!-- Axes -->
+      <line x1="68" y1="84" x2="68" y2="344" stroke="#30363d" stroke-width="1"/>
+      <line x1="68" y1="344" x2="518" y2="344" stroke="#30363d" stroke-width="1"/>
 
-      <!-- Right-aligned hardware spec pill -->
-      <g transform="translate(730, 52)">
-        <rect width="506" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.11" stroke-width="1"/>
-        <text x="253" y="22.5" text-anchor="middle" fill="#94a3b8" font-family="Cascadia Mono, JetBrains Mono, Consolas, monospace" font-size="11.5" letter-spacing="0.1">RTX 5070 Ti 12GB · qwen3.5:9b @ 64k · Zen 1.28b · 2026-12-30</text>
+      <!-- Y-axis tick labels -->
+      <g fill="#7d8590" font-family="Cascadia Mono, Consolas, monospace" font-size="11" text-anchor="end">
+        <text x="58" y="88">18s</text>
+        <text x="58" y="146">14s</text>
+        <text x="58" y="204">10s</text>
+        <text x="58" y="261">6s</text>
+        <text x="58" y="319">2s</text>
+        <text x="58" y="348">0s</text>
       </g>
+
+      <!-- Bars: centers at 124, 236, 349, 461 (bar width 62) -->
+      <!-- Off: 0.75s => h=11px, y=333 -->
+      <rect x="93" y="333" width="62" height="11" rx="3" fill="#2f81f7"/>
+      <text x="124" y="324" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="600">0.75s</text>
+      <text x="124" y="366" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">Off (none)</text>
+
+      <!-- Low: 16.42s => h=237px, y=107 -->
+      <rect x="205" y="107" width="62" height="237" rx="3" fill="#30363d"/>
+      <text x="236" y="98" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.42s*</text>
+      <text x="236" y="366" text-anchor="middle" fill="#8b949e" font-size="12">Low</text>
+
+      <!-- Medium: 16.60s => h=240px, y=104 -->
+      <rect x="318" y="104" width="62" height="240" rx="3" fill="#30363d"/>
+      <text x="349" y="95" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.60s*</text>
+      <text x="349" y="366" text-anchor="middle" fill="#8b949e" font-size="12">Medium</text>
+
+      <!-- High: 16.50s => h=238px, y=106 -->
+      <rect x="430" y="106" width="62" height="238" rx="3" fill="#30363d"/>
+      <text x="461" y="97" text-anchor="middle" fill="#8b949e" font-family="Cascadia Mono, Consolas, monospace" font-size="12">16.50s*</text>
+      <text x="461" y="366" text-anchor="middle" fill="#8b949e" font-size="12">High</text>
+
+      <!-- Legend / Footnote -->
+      <rect x="68" y="390" width="10" height="10" rx="2" fill="#2f81f7"/>
+      <text x="84" y="399" fill="#8b949e" font-size="11.5">Default (valid JSON)</text>
+      <rect x="218" y="390" width="10" height="10" rx="2" fill="#30363d"/>
+      <text x="234" y="399" fill="#8b949e" font-size="11.5">* Hit 1,024-token cap in &lt;think&gt;</text>
     </g>
 
-    <!-- 4 KPI Glass Cards (y=114, h=114, w=280, gap=24 => 44..1236) -->
-    <g transform="translate(44, 114)" filter="url(#cardShadow)">
-      <!-- KPI 1: Router -->
-      <g>
-        <rect width="280" height="114" rx="18" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-        <rect width="280" height="114" rx="18" fill="url(#kpiGlowGreen)"/>
-        <path d="M24 0.8 H256" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.2" stroke-linecap="round"/>
-        <circle cx="28" cy="28" r="3.5" fill="#34d399"/>
-        <text x="40" y="32" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">AUTO-ROUTER LATENCY</text>
-        <text x="24" y="72" fill="#f8fafc" font-family="Cascadia Mono, JetBrains Mono, Consolas, monospace" font-size="34" font-weight="700" letter-spacing="-1">9.92<tspan fill="#34d399" font-size="22" font-weight="600"> µs</tspan></text>
-        <text x="24" y="96" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="500">29/29 exact · 100.8k prompts/sec</text>
+    <!-- Subtle vertical divider -->
+    <line x1="564" y1="28" x2="564" y2="402" stroke="#21262d" stroke-width="1"/>
+
+    <!-- ==================== CHART B: Zen BiDi Latency (Log10 Y-axis) ==================== -->
+    <g transform="translate(0, 0)">
+      <text x="646" y="38" fill="#e6edf3" font-size="16" font-weight="600">Zen Browser WebDriver BiDi Latency</text>
+      <text x="646" y="58" fill="#7d8590" font-size="12">@mozilla/firefox-mcp v0.11.2 · headless example.com (ms, log₁₀ scale)</text>
+
+      <!-- Horizontal gridlines & Y ticks (x=646..1156, y=84..344, 65px/decade: 1..10,000 ms) -->
+      <g stroke="#21262d" stroke-width="1">
+        <line x1="646" y1="84"  x2="1156" y2="84"/>
+        <line x1="646" y1="149" x2="1156" y2="149"/>
+        <line x1="646" y1="214" x2="1156" y2="214"/>
+        <line x1="646" y1="279" x2="1156" y2="279"/>
+      </g>
+      <!-- Axes -->
+      <line x1="646" y1="84" x2="646" y2="344" stroke="#30363d" stroke-width="1"/>
+      <line x1="646" y1="344" x2="1156" y2="344" stroke="#30363d" stroke-width="1"/>
+
+      <!-- Y-axis tick labels -->
+      <g fill="#7d8590" font-family="Cascadia Mono, Consolas, monospace" font-size="11" text-anchor="end">
+        <text x="636" y="88">10s</text>
+        <text x="636" y="153">1s</text>
+        <text x="636" y="218">100ms</text>
+        <text x="636" y="283">10ms</text>
+        <text x="636" y="348">1ms</text>
       </g>
 
-      <!-- KPI 2: Action Gen -->
-      <g transform="translate(304, 0)">
-        <rect width="280" height="114" rx="18" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-        <rect width="280" height="114" rx="18" fill="url(#kpiGlowBlue)"/>
-        <path d="M24 0.8 H256" stroke="#60a5fa" stroke-opacity="0.48" stroke-width="1.2" stroke-linecap="round"/>
-        <circle cx="28" cy="28" r="3.5" fill="#60a5fa"/>
-        <text x="40" y="32" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">ACTION GEN · THINK OFF</text>
-        <text x="24" y="72" fill="#f8fafc" font-family="Cascadia Mono, JetBrains Mono, Consolas, monospace" font-size="34" font-weight="700" letter-spacing="-1">0.75<tspan fill="#60a5fa" font-size="22" font-weight="600"> s</tspan></text>
-        <text x="24" y="96" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="500">53.0 tok/s · ~22× faster than think</text>
-      </g>
+      <!-- 7 columns across x=646..1156 (width=510, step=72.8, bar width=42) -->
+      <!-- get_page_text: 4ms (h=39, y=305) -->
+      <rect x="661" y="305" width="42" height="39" rx="3" fill="#2ea043"/>
+      <text x="682" y="297" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">4</text>
+      <text x="682" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">page_text</text>
 
-      <!-- KPI 3: Zen BiDi -->
-      <g transform="translate(608, 0)">
-        <rect width="280" height="114" rx="18" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-        <rect width="280" height="114" rx="18" fill="url(#kpiGlowOrange)"/>
-        <path d="M24 0.8 H256" stroke="#fb923c" stroke-opacity="0.48" stroke-width="1.2" stroke-linecap="round"/>
-        <circle cx="28" cy="28" r="3.5" fill="#fb923c"/>
-        <text x="40" y="32" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">ZEN BIDI DOM READ</text>
-        <text x="24" y="72" fill="#f8fafc" font-family="Cascadia Mono, JetBrains Mono, Consolas, monospace" font-size="34" font-weight="700" letter-spacing="-1">4<tspan fill="#fb923c" font-size="22" font-weight="600"> ms</tspan></text>
-        <text x="24" y="96" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="500">1.92 s cold launch · 28 MCP tools</text>
-      </g>
+      <!-- evaluate_script: 5ms (h=45, y=299) -->
+      <rect x="734" y="299" width="42" height="45" rx="3" fill="#2ea043"/>
+      <text x="755" y="291" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">5</text>
+      <text x="755" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">eval_js</text>
 
-      <!-- KPI 4: Footprint -->
-      <g transform="translate(912, 0)">
-        <rect width="280" height="114" rx="18" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-        <rect width="280" height="114" rx="18" fill="url(#kpiGlowViolet)"/>
-        <path d="M24 0.8 H256" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="1.2" stroke-linecap="round"/>
-        <circle cx="28" cy="28" r="3.5" fill="#a78bfa"/>
-        <text x="40" y="32" fill="#94a3b8" font-family="Segoe UI, Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">PACKAGED UI EXECUTABLE</text>
-        <text x="24" y="72" fill="#f8fafc" font-family="Cascadia Mono, JetBrains Mono, Consolas, monospace" font-size="34" font-weight="700" letter-spacing="-1">12.53<tspan fill="#a78bfa" font-size="21" font-weight="600"> MB</tspan></text>
-        <text x="24" y="96" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12" font-weight="500">0 UI pip deps · 4,505 LOC Python</text>
-      </g>
-    </g>
+      <!-- tools/list: 7ms (h=55, y=289) -->
+      <rect x="807" y="289" width="42" height="55" rx="3" fill="#2ea043"/>
+      <text x="828" y="281" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">7</text>
+      <text x="828" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">tools/list</text>
 
-    <!-- Left Panel: Local LLM Action Latency (y=252, h=328, w=584) -->
-    <g transform="translate(44, 252)" filter="url(#cardShadow)">
-      <rect width="584" height="328" rx="20" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-      <path d="M28 0.8 H556" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1" stroke-linecap="round"/>
+      <!-- take_snapshot: 13ms (h=72, y=272) -->
+      <rect x="880" y="272" width="42" height="72" rx="3" fill="#2ea043"/>
+      <text x="901" y="264" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">13</text>
+      <text x="901" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">snapshot</text>
 
-      <text x="26" y="36" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16.5" font-weight="700" letter-spacing="-0.2">Local LLM Action Latency</text>
-      <text x="26" y="56" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12">Same JSON routing prompt · max_tokens=1024 · warm 64k context</text>
-      <!-- Lower is better badge -->
-      <g transform="translate(446, 22)">
-        <rect width="112" height="24" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.12"/>
-        <text x="56" y="15.5" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Inter, sans-serif" font-size="10.5" font-weight="600" letter-spacing="0.4">LOWER IS BETTER</text>
-      </g>
-      <line x1="26" y1="72" x2="558" y2="72" stroke="#ffffff" stroke-opacity="0.07"/>
+      <!-- close_session: 139ms (h=139, y=205) -->
+      <rect x="953" y="205" width="42" height="139" rx="3" fill="#2f81f7"/>
+      <text x="974" y="197" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">139</text>
+      <text x="974" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">close</text>
 
-      <!-- Vertical gridlines across track x=136..478 (width=342, scale: 18s = 342px => 19px/s) -->
-      <g stroke="#ffffff" stroke-opacity="0.06" stroke-dasharray="3 4">
-        <line x1="136" y1="88" x2="136" y2="254"/>
-        <line x1="212" y1="88" x2="212" y2="254"/>
-        <line x1="288" y1="88" x2="288" y2="254"/>
-        <line x1="364" y1="88" x2="364" y2="254"/>
-        <line x1="440" y1="88" x2="440" y2="254"/>
-        <line x1="478" y1="88" x2="478" y2="254"/>
-      </g>
-      <!-- Axis ticks -->
-      <g fill="#475569" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" text-anchor="middle">
-        <text x="136" y="272">0s</text>
-        <text x="212" y="272">4s</text>
-        <text x="288" y="272">8s</text>
-        <text x="364" y="272">12s</text>
-        <text x="440" y="272">16s</text>
-        <text x="478" y="272">18s</text>
-      </g>
+      <!-- initialize: 675ms (h=184, y=160) -->
+      <rect x="1026" y="160" width="42" height="184" rx="3" fill="#2f81f7"/>
+      <text x="1047" y="152" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">675</text>
+      <text x="1047" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">init</text>
 
-      <!-- Row 1: Off (winner) -->
-      <g transform="translate(26, 96)">
-        <text x="0" y="18" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="13" font-weight="700">Off (none)</text>
-        <rect x="110" y="3" width="342" height="22" rx="11" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="110" y="3" width="15" height="22" rx="7.5" fill="url(#barEmerald)" filter="url(#glowEmerald)"/>
-        <text x="135" y="18.5" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="13" font-weight="700">0.75 s</text>
-        <g transform="translate(196, 4)">
-          <rect width="84" height="20" rx="10" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.38"/>
-          <text x="42" y="13.5" text-anchor="middle" fill="#6ee7b7" font-family="Segoe UI, Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.4">22× FASTER</text>
-        </g>
-        <text x="464" y="18.5" fill="#34d399" font-family="Segoe UI, Inter, sans-serif" font-size="11.5" font-weight="600">JSON ✓</text>
-      </g>
+      <!-- new_page (cold): 1924ms (h=213, y=131) -->
+      <rect x="1099" y="131" width="42" height="213" rx="3" fill="#2f81f7"/>
+      <text x="1120" y="123" text-anchor="middle" fill="#e6edf3" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="600">1,924</text>
+      <text x="1120" y="366" text-anchor="middle" fill="#8b949e" font-size="10.5">new_page</text>
 
-      <!-- Row 2: Low -->
-      <g transform="translate(26, 140)">
-        <text x="0" y="18" fill="#cbd5e1" font-family="Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">Low</text>
-        <rect x="110" y="3" width="342" height="22" rx="11" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="110" y="3" width="312" height="22" rx="11" fill="url(#barAmber)"/>
-        <text x="464" y="18.5" fill="#fcd34d" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">16.42 s*</text>
-      </g>
-
-      <!-- Row 3: Medium -->
-      <g transform="translate(26, 184)">
-        <text x="0" y="18" fill="#cbd5e1" font-family="Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">Medium</text>
-        <rect x="110" y="3" width="342" height="22" rx="11" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="110" y="3" width="315" height="22" rx="11" fill="url(#barAmber)"/>
-        <text x="464" y="18.5" fill="#fcd34d" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">16.60 s*</text>
-      </g>
-
-      <!-- Row 4: High -->
-      <g transform="translate(26, 228)">
-        <text x="0" y="18" fill="#cbd5e1" font-family="Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">High</text>
-        <rect x="110" y="3" width="342" height="22" rx="11" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="110" y="3" width="313" height="22" rx="11" fill="url(#barCoral)"/>
-        <text x="464" y="18.5" fill="#fdba74" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">16.50 s*</text>
-      </g>
-
-      <line x1="26" y1="286" x2="558" y2="286" stroke="#ffffff" stroke-opacity="0.06"/>
-      <text x="26" y="309" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="11.5">* Capped at 1,024 tokens inside &lt;think&gt; (0 content chars) — why Off is the default.</text>
-    </g>
-
-    <!-- Right Panel: Zen Browser WebDriver BiDi Timings (y=252, h=328, w=584) -->
-    <g transform="translate(652, 252)" filter="url(#cardShadow)">
-      <rect width="584" height="328" rx="20" fill="url(#glassCard)" stroke="url(#glassStroke)" stroke-width="1"/>
-      <path d="M28 0.8 H556" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1" stroke-linecap="round"/>
-
-      <text x="26" y="36" fill="#f8fafc" font-family="Segoe UI, Inter, sans-serif" font-size="16.5" font-weight="700" letter-spacing="-0.2">Zen Browser WebDriver BiDi</text>
-      <text x="26" y="56" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="12">@mozilla/firefox-mcp v0.11.2 · headless example.com · 28 tools</text>
-      <!-- Hot DOM badge -->
-      <g transform="translate(444, 22)">
-        <rect width="114" height="24" rx="12" fill="#10b981" fill-opacity="0.13" stroke="#34d399" stroke-opacity="0.34"/>
-        <text x="57" y="15.5" text-anchor="middle" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="10" font-weight="700">HOT OPS &lt; 15ms</text>
-      </g>
-      <line x1="26" y1="72" x2="558" y2="72" stroke="#ffffff" stroke-opacity="0.07"/>
-
-      <!-- Vertical gridlines across track x=164..468 (width=304, scale: 2000ms = 304px => 0.152px/ms) -->
-      <g stroke="#ffffff" stroke-opacity="0.055" stroke-dasharray="3 4">
-        <line x1="164" y1="90" x2="164" y2="298"/>
-        <line x1="240" y1="90" x2="240" y2="298"/>
-        <line x1="316" y1="90" x2="316" y2="298"/>
-        <line x1="392" y1="90" x2="392" y2="298"/>
-        <line x1="468" y1="90" x2="468" y2="298"/>
-      </g>
-
-      <!-- Group 1: Cold Lifecycle -->
-      <text x="26" y="92" fill="#64748b" font-family="Segoe UI, Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.9">COLD LIFECYCLE</text>
-
-      <g transform="translate(26, 100)">
-        <text x="0" y="14.5" fill="#e2e8f0" font-family="Cascadia Mono, Consolas, monospace" font-size="12">new_page</text>
-        <rect x="138" y="2" width="304" height="16" rx="8" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="292" height="16" rx="8" fill="url(#barBlue)" filter="url(#glowBlueSoft)"/>
-        <text x="530" y="14.5" text-anchor="end" fill="#93c5fd" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">1,924 ms</text>
-      </g>
-
-      <g transform="translate(26, 128)">
-        <text x="0" y="14.5" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12">initialize</text>
-        <rect x="138" y="2" width="304" height="16" rx="8" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="103" height="16" rx="8" fill="url(#barIndigo)"/>
-        <text x="530" y="14.5" text-anchor="end" fill="#c7d2fe" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="600">675 ms</text>
-      </g>
-
-      <g transform="translate(26, 156)">
-        <text x="0" y="14.5" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12">close_session</text>
-        <rect x="138" y="2" width="304" height="16" rx="8" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="21" height="16" rx="8" fill="url(#barIndigo)"/>
-        <text x="530" y="14.5" text-anchor="end" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="600">139 ms</text>
-      </g>
-
-      <!-- Divider between cold & hot -->
-      <line x1="26" y1="186" x2="558" y2="186" stroke="#ffffff" stroke-opacity="0.08"/>
-
-      <!-- Group 2: Hot DOM & Script -->
-      <text x="26" y="204" fill="#34d399" font-family="Segoe UI, Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.9">HOT DOM &amp; SCRIPT</text>
-
-      <g transform="translate(26, 212)">
-        <text x="0" y="14" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12">take_snapshot</text>
-        <rect x="138" y="2" width="304" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="10" height="15" rx="5" fill="url(#barEmerald)"/>
-        <text x="530" y="14" text-anchor="end" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">13 ms</text>
-      </g>
-
-      <g transform="translate(26, 236)">
-        <text x="0" y="14" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12">tools/list</text>
-        <rect x="138" y="2" width="304" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="8" height="15" rx="4" fill="url(#barEmerald)"/>
-        <text x="530" y="14" text-anchor="end" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">7 ms</text>
-      </g>
-
-      <g transform="translate(26, 260)">
-        <text x="0" y="14" fill="#cbd5e1" font-family="Cascadia Mono, Consolas, monospace" font-size="12">evaluate_script</text>
-        <rect x="138" y="2" width="304" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="7" height="15" rx="3.5" fill="url(#barEmerald)"/>
-        <text x="530" y="14" text-anchor="end" fill="#6ee7b7" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">5 ms</text>
-      </g>
-
-      <g transform="translate(26, 284)">
-        <text x="0" y="14" fill="#f8fafc" font-family="Cascadia Mono, Consolas, monospace" font-size="12" font-weight="700">get_page_text</text>
-        <rect x="138" y="2" width="304" height="15" rx="7.5" fill="#ffffff" fill-opacity="0.045"/>
-        <rect x="138" y="2" width="7" height="15" rx="3.5" fill="url(#barEmerald)" filter="url(#glowEmerald)"/>
-        <text x="530" y="14" text-anchor="end" fill="#34d399" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="700">4 ms</text>
-      </g>
-
-      <!-- Axis ticks -->
-      <g fill="#475569" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" text-anchor="middle">
-        <text x="164" y="315">0ms</text>
-        <text x="240" y="315">500ms</text>
-        <text x="316" y="315">1,000ms</text>
-        <text x="392" y="315">1,500ms</text>
-        <text x="468" y="315">2,000ms</text>
-      </g>
+      <!-- Legend -->
+      <rect x="646" y="390" width="10" height="10" rx="2" fill="#2ea043"/>
+      <text x="662" y="399" fill="#8b949e" font-size="11.5">Hot DOM / metadata ops (&lt; 15 ms)</text>
+      <rect x="880" y="390" width="10" height="10" rx="2" fill="#2f81f7"/>
+      <text x="896" y="399" fill="#8b949e" font-size="11.5">Cold lifecycle ops (launch / init / close)</text>
     </g>
   </g>
 
-  <!-- Crisp outer glass border -->
-  <rect x="0.5" y="0.5" width="1279" height="615" rx="24" fill="none" stroke="url(#glassStroke)" stroke-width="1"/>
+  <rect x="0.5" y="0.5" width="1199" height="429" rx="12" fill="none" stroke="#30363d" stroke-width="1"/>
 </svg>
