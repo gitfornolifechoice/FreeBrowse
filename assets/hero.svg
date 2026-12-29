@@ -54,15 +54,15 @@
     <line x1="24" y1="1" x2="1256" y2="1" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
 
     <!-- Eyebrow pill -->
-    <g transform="translate(492, 42)">
-      <rect width="296" height="30" rx="15" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
+    <g transform="translate(442, 42)">
+      <rect width="396" height="30" rx="15" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
       <circle cx="18" cy="15" r="4" fill="#34d399"/>
-      <text x="32" y="19.5" fill="#cbd5e1" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" letter-spacing="0.4">100% LOCAL  ·  ZERO UI DEPS  ·  WIN 11</text>
+      <text x="32" y="19.5" fill="#cbd5e1" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" letter-spacing="0.4">PRIVACY-FIRST  ·  100% ON-DEVICE  ·  NO CLOUD AI</text>
     </g>
 
     <!-- Title -->
     <text x="640" y="138" text-anchor="middle" fill="url(#titleGrad)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="68" font-weight="700" letter-spacing="-2">FreeBrowse</text>
-    <text x="640" y="176" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="20" font-weight="400" letter-spacing="-0.1">Minimal Liquid Glass AI overlay for Chromium, Zen/Firefox, and Windows desktop control</text>
+    <text x="640" y="176" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="20" font-weight="400" letter-spacing="-0.1">Your browser. Your screen. Your GPU. Nothing leaves your machine.</text>
 
     <!-- Floating Liquid Glass Stadium Pill mockup -->
     <g filter="url(#softShadow)" transform="translate(362, 212)">
