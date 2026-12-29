@@ -83,7 +83,7 @@ class HermesRunner:
             guided_prompt = (
                 f"TASK (execute now in Zen/Firefox using mcp__firefox__* WebDriver BiDi tools): {prompt}{screen_note}\n"
                 "[Call mcp__firefox__* tools directly (NEVER terminal echo). "
-                "Start with mcp__firefox__list_pages (if referencing an open tab) or mcp__firefox__new_page(url). "
+                "NEVER spawn a duplicate window — call mcp__firefox__list_pages FIRST and reuse any matching tab before calling mcp__firefox__new_page(url). "
                 "Use mcp__firefox__take_snapshot + click_by_uid / fill_by_uid / get_page_text / evaluate_script / screenshot_page. "
                 f"GOAL.md ({goal_path}) persists across compaction — keep progress updated on long tasks.]"
             )
@@ -99,7 +99,7 @@ class HermesRunner:
             toolsets = "browser,terminal,vision"
             guided_prompt = (
                 f"TASK (execute now in the visible browser — batch calls in ONE browser_exec when possible, e.g. new_tab(url); wait_for_load(); print(page_list()): {prompt}{screen_note}\n"
-                "[NO imports needed. ALWAYS call the browser_exec TOOL (never the terminal tool!). If no URL is in the task, call browser_exec with list_tabs() FIRST before asking anything — NEVER use terminal echo to ask questions. "
+                "[NO imports needed. ALWAYS call the browser_exec TOOL (never the terminal tool!). Call list_tabs() FIRST and reuse any matching tab instead of opening duplicate tabs/windows — NEVER use terminal echo to ask questions. "
                 "Copy the FULL ref string from page_list() INCLUDING its leading letter (e.g. 'euefu23', NOT 'uefu23'!). "
                 "GOAL.md persists across compaction: call read_goal() after any compaction and update_goal('...') at milestones. "
                 "Globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js]"

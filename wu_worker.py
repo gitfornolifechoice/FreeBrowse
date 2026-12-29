@@ -125,8 +125,10 @@ def _main() -> None:
             if active_browser:
                 instructions.insert(
                     0,
-                    f"The user's active browser window on screen right now is: {active_browser}. "
-                    "Switch to it with app_tool(mode='switch') and read/use what is already open there (e.g. address bar / tab / page) — do NOT open a different browser!",
+                    f"The user's active browser window is ALREADY OPEN: {active_browser}. "
+                    "NEVER launch a second browser instance with app_tool(mode='launch')! "
+                    "ALWAYS use app_tool(mode='switch') to focus that existing window first, inspect existing tabs (e.g. Telegram Web / GitHub may already be open & logged in!), "
+                    "and press Ctrl+T inside that same window only if you need a new tab.",
                 )
             # Map preferred browser from goal text or active window
             tl = (task + " " + active_browser).lower()

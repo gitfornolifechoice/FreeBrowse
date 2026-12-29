@@ -296,27 +296,47 @@ def detect_active_browser(exclude_hwnds: set[int] | None = None) -> tuple[str, s
     return found[0] if found else None
 
 
-def is_gecko_bidi_attached(browser_key: str) -> bool:
-    """True only if the running Gecko browser process was started with --marionette (BiDi attachable)."""
-    if browser_key not in _GECKO_KEYS:
-        return False
-    exe_name = f"{browser_key}.exe"
+_ISOLATED_GECKO_RE = re.compile(
+    r"\b(?:isolated|clean\s+profile|fresh\s+profile|headless|separate\s+(?:zen|firefox|browser|window)|new\s+profile)\b",
+    re.IGNORECASE,
+)
+
+
+def gecko_process_state(browser_key: str | None = None) -> tuple[str | None, bool]:
+    """Return (running_gecko_key, has_marionette) in one fast read-only CIM query."""
+    keys = [browser_key] if (browser_key in _GECKO_KEYS) else ["zen", "firefox", "librewolf", "waterfox"]
+    flt = " OR ".join(f"Name='{k}.exe'" for k in keys)
     try:
         out = subprocess.check_output(
             [
                 "powershell", "-NoProfile", "-Command",
-                f"Get-CimInstance Win32_Process -Filter \"Name='{exe_name}'\" | "
+                f"Get-CimInstance Win32_Process -Filter \"{flt}\" | "
                 "Where-Object { $_.CommandLine -notlike '*-contentproc*' } | "
-                "Select-Object -ExpandProperty CommandLine",
+                "ForEach-Object { \"$($_.Name)|$($_.CommandLine)\" }",
             ],
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=3,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return "--marionette" in out.lower()
+        for line in out.splitlines():
+            if "|" not in line:
+                continue
+            name, cmd = line.split("|", 1)
+            key = name.strip().lower().removesuffix(".exe")
+            if key in _GECKO_KEYS:
+                return key, ("--marionette" in cmd.lower())
     except Exception:
+        pass
+    return None, False
+
+
+def is_gecko_bidi_attached(browser_key: str) -> bool:
+    """True only if the running Gecko browser process was started with --marionette (BiDi attachable)."""
+    if browser_key not in _GECKO_KEYS:
         return False
+    running, has_m = gecko_process_state(browser_key)
+    return bool(running and has_m)
 
 
 def classify_browser_engine(goal: str, active_browser: str | None = None) -> str:
@@ -346,12 +366,14 @@ def classify_backend(
     has_wu: bool = True,
     active_browser: str | None = None,
     gecko_bidi_live: bool = False,
+    gecko_running: bool = False,
 ) -> str:
     """Pick the best backend for a prompt with zero extra UI buttons and zero browser bias.
 
-    - 'hermes': Web/browser tasks via Chromium CDP (Brave/Chrome) or WebDriver BiDi MCP (Zen/Firefox).
-    - 'windows-use': Native Windows apps, window management, AND reading an already-open personal
-      Zen/Firefox window that wasn't launched with --marionette (avoids opening a blank profile or Brave!).
+    - 'hermes': Web/browser tasks via Chromium CDP (Brave/Chrome) or WebDriver BiDi MCP (Zen/Firefox
+      only when no non-Marionette Zen/Firefox window is already open, preventing duplicate blank windows).
+    - 'windows-use': Native Windows apps, window management, AND reusing an already-open personal
+      Zen/Firefox window that wasn't launched with --marionette.
     - 'driver': Legacy screen-loop fallback when neither Hermes nor windows-use is available.
     """
     if not has_hermes and not has_wu:
@@ -393,12 +415,20 @@ def classify_backend(
     if _explicit_desktop_launch and not has_search_web:
         return "windows-use"
 
-    # If the user refers to what's already open on their screen (e.g. "current browser",
-    # "on my screen", "my github is open in zen") and the target browser is a normal Zen/Firefox
-    # window without --marionette, drive THAT real window via windows-use instead of hijacking Brave
-    # or spawning a blank --autoProfile Zen window!
+    # NEVER spawn a duplicate blank --autoProfile Zen/Firefox window when the user's real
+    # Zen/Firefox window is already open without --marionette! Route straight to windows-use
+    # so it switches into the EXISTING logged-in window (reuse tab or Ctrl+T inside it).
     screen_is_gecko = bool(active_browser and active_browser in _GECKO_KEYS)
-    if refs_screen and not gecko_bidi_live and not has_chromium and (has_gecko or screen_is_gecko):
+    wants_isolated = bool(_ISOLATED_GECKO_RE.search(g))
+    if (
+        not has_chromium
+        and not wants_isolated
+        and not gecko_bidi_live
+        and (
+            (screen_is_gecko and (has_web or has_url or has_search_web or has_msg or refs_screen or not has_desktop_app))
+            or (has_gecko and (gecko_running or refs_screen))
+        )
+    ):
         return "windows-use"
 
     if has_gecko and not has_desktop_app:
@@ -1750,13 +1780,20 @@ class SkybarApp:
         excl = {self._hwnd, self._pop_hwnd, getattr(self.cursor_overlay, "_hwnd", 0)}
         ab_info = detect_active_browser(exclude_hwnds=excl)
         ab_key = ab_info[0] if ab_info else None
-        gecko_bidi_live = is_gecko_bidi_attached(ab_key) if (ab_key in _GECKO_KEYS) else False
+        g_running_key, g_has_marionette = gecko_process_state(ab_key if ab_key in _GECKO_KEYS else None)
+        gecko_running = bool(g_running_key)
+        gecko_bidi_live = bool(g_running_key and g_has_marionette)
+        # If Zen/Firefox is running behind another window (no visible browser on top), keep it as screen context
+        if ab_info is None and g_running_key:
+            ab_info = (g_running_key, "already open window", 0)
+            ab_key = g_running_key
         backend = classify_backend(
             goal,
             has_hermes=self._use_hermes_browser,
             has_wu=self._use_wu,
             active_browser=ab_key,
             gecko_bidi_live=gecko_bidi_live,
+            gecko_running=gecko_running,
         )
         self._active_backend = backend
         self._write_goal_md(goal, backend, "qwen3.5-skybar:9b", self.reasoning_level)
