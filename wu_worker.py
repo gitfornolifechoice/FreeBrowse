@@ -28,11 +28,44 @@ def _emit(obj: dict) -> None:
     sys.stdout.flush()
 
 
+def _patch_optional_thought() -> None:
+    """Auto-fill omitted 'thought' fields so local LLMs (esp. Think=On) never fail validation."""
+    from windows_use.tools.service import Tool
+
+    orig_validate = Tool.validate_params
+    orig_invoke = Tool.invoke
+    orig_ainvoke = Tool.ainvoke
+
+    def _needs_thought(tool: object) -> bool:
+        fields = getattr(getattr(tool, "model", None), "model_fields", None) or {}
+        return "thought" in fields
+
+    def _validate(self, args):
+        if isinstance(args, dict) and not args.get("thought") and _needs_thought(self):
+            args["thought"] = ""
+        return orig_validate(self, args)
+
+    def _invoke(self, *args, **kwargs):
+        if "thought" not in kwargs and _needs_thought(self):
+            kwargs["thought"] = ""
+        return orig_invoke(self, *args, **kwargs)
+
+    async def _ainvoke(self, *args, **kwargs):
+        if "thought" not in kwargs and _needs_thought(self):
+            kwargs["thought"] = ""
+        return await orig_ainvoke(self, *args, **kwargs)
+
+    Tool.validate_params = _validate
+    Tool.invoke = _invoke
+    Tool.ainvoke = _ainvoke
+
+
 def _main() -> None:
     from windows_use.agent import Agent, Browser
     from windows_use.agent.events.views import AgentEvent, EventType
     from windows_use.providers.ollama import ChatOllama
 
+    _patch_optional_thought()
     _emit({"type": "ready", "model": DEFAULT_MODEL, "engine": "windows-use"})
 
     for raw in sys.stdin:
@@ -109,7 +142,10 @@ def _main() -> None:
                 },
             )
             instructions = [
+                "ALWAYS include a short 'thought' string inside every tool call.",
                 "Use the already-open window directly if the user mentions it (use app_tool with mode='switch' to focus the app first).",
+                "In ANY browser (especially Zen Browser, which uses vertical tabs on the left — the top bar around y=19 is the window titlebar, NOT the address bar!), NEVER guess address-bar coordinates! Use shortcut_tool(shortcut='ctrl+l') to focus/select the URL bar, shortcut_tool(shortcut='ctrl+c') to copy the current tab URL BEFORE navigating away (e.g. GitHub), and shortcut_tool(shortcut='ctrl+t') to open a new tab in the SAME window before typing a new URL.",
+                "If a click does not change the screen or fails, do NOT repeat the same coordinates — switch immediately to keyboard shortcuts (ctrl+l, ctrl+t, ctrl+c, ctrl+v, enter).",
                 "For native apps (Paint, Notepad, Calculator, File Explorer, Settings, Task Manager, Zen, etc.), launch or switch with app_tool first.",
                 "For drawing/canvas apps like Paint: select the desired brush/shape/color from UI annotations first, then draw on the canvas using move_tool with drag=True.",
                 "For chat apps (Telegram/WhatsApp/Discord): FIRST check the active chat header before typing any message. If it is not the exact requested person, click Search, type ONLY their name (never the message!), click their DM row, clear any stale draft with ctrl+a, then type the actual message.",
