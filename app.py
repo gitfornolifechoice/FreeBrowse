@@ -200,6 +200,34 @@ _EXPLICIT_BROWSER_OPEN_RE = re.compile(
     r"\b(?:open|launch|start|switch\s+to|focus|use|in)\s+(?:brave|chrome|chromium|edge|firefox|zen(?:\s+browser)?)\b",
     re.IGNORECASE,
 )
+_SCREEN_REF_RE = re.compile(
+    r"\b(?:current\s+browser|this\s+browser|my\s+browser|active\s+browser|same\s+browser|"
+    r"current\s+tab|this\s+tab|active\s+tab|open\s+tab|"
+    r"on\s+(?:my|the)\s+screen|on\s+screen|as\s+seen\s+on|already\s+open|"
+    r"in\s+my\s+zen|open\s+in\s+zen|in\s+my\s+firefox|open\s+in\s+firefox)\b",
+    re.IGNORECASE,
+)
+_BROWSER_PROCS = {
+    "zen": "zen",
+    "firefox": "firefox",
+    "librewolf": "librewolf",
+    "waterfox": "waterfox",
+    "brave": "brave",
+    "chrome": "chrome",
+    "msedge": "edge",
+    "chromium": "chromium",
+}
+_GECKO_KEYS = {"zen", "firefox", "librewolf", "waterfox"}
+_BROWSER_LABELS = {
+    "zen": "Zen Browser",
+    "firefox": "Firefox",
+    "librewolf": "LibreWolf",
+    "waterfox": "Waterfox",
+    "brave": "Brave",
+    "chrome": "Chrome",
+    "edge": "Edge",
+    "chromium": "Chromium",
+}
 _WINDOW_MGMT_RE = re.compile(
     r"\b(?:minimize|maximize|unmaximize|restore\s+(?:the\s+)?(?:\w+\s+)?window|resize\s+(?:the\s+)?(?:window|\w+)|"
     r"move\s+(?:the\s+)?(?:\w+\s+)?window|snap\s+(?:the\s+)?(?:\w+\s+)?window|close\s+(?:the\s+)?(?:\w+\s+)?(?:window|app)|"
@@ -207,13 +235,95 @@ _WINDOW_MGMT_RE = re.compile(
     re.IGNORECASE,
 )
 
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_GWL_EXSTYLE_AB = -20
+_WS_EX_TOOLWINDOW_AB = 0x00000080
+_DWMWA_CLOAKED = 14
 
-def classify_browser_engine(goal: str) -> str:
-    """Pick the Hermes browser toolset so Chromium CDP and Firefox/Zen BiDi never collide.
 
-    - 'firefox':  explicit Zen/Firefox prompts (-t firefox,terminal,vision)
-    - 'both':     prompts mentioning both Chromium and Gecko browsers (-t browser,firefox,terminal,vision)
-    - 'chromium': Brave/Chrome/default/abstract DMs (-t browser,terminal,vision; zero MCP bloat)
+def detect_active_browser(exclude_hwnds: set[int] | None = None) -> tuple[str, str, int] | None:
+    """Return (browser_key, window_title, hwnd) for the topmost visible browser window on screen."""
+    excl = {h for h in (exclude_hwnds or set()) if h}
+    found: list[tuple[str, str, int]] = []
+    kernel32 = ctypes.windll.kernel32
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd, _lparam):
+        if hwnd in excl:
+            return True
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return True
+        ex = user32.GetWindowLongW(hwnd, _GWL_EXSTYLE_AB)
+        if ex & _WS_EX_TOOLWINDOW_AB:
+            return True
+        cloaked = wintypes.DWORD(0)
+        dwmapi.DwmGetWindowAttribute(hwnd, _DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+        if cloaked.value:
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return True
+        hproc = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+        if not hproc:
+            return True
+        try:
+            buf = ctypes.create_unicode_buffer(512)
+            sz = wintypes.DWORD(512)
+            if not kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(sz)):
+                return True
+            stem = Path(buf.value).stem.lower()
+        finally:
+            kernel32.CloseHandle(hproc)
+        bkey = _BROWSER_PROCS.get(stem)
+        if not bkey:
+            return True
+        tbuf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, tbuf, length + 1)
+        title = tbuf.value.strip()
+        if title:
+            found.append((bkey, title, int(hwnd)))
+            return False  # Topmost visible browser in Z-order wins
+        return True
+
+    try:
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        return None
+    return found[0] if found else None
+
+
+def is_gecko_bidi_attached(browser_key: str) -> bool:
+    """True only if the running Gecko browser process was started with --marionette (BiDi attachable)."""
+    if browser_key not in _GECKO_KEYS:
+        return False
+    exe_name = f"{browser_key}.exe"
+    try:
+        out = subprocess.check_output(
+            [
+                "powershell", "-NoProfile", "-Command",
+                f"Get-CimInstance Win32_Process -Filter \"Name='{exe_name}'\" | "
+                "Where-Object { $_.CommandLine -notlike '*-contentproc*' } | "
+                "Select-Object -ExpandProperty CommandLine",
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=3,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return "--marionette" in out.lower()
+    except Exception:
+        return False
+
+
+def classify_browser_engine(goal: str, active_browser: str | None = None) -> str:
+    """Pick the Hermes browser toolset with ZERO hardcoded Brave bias.
+
+    - Explicit browser names in the prompt always win.
+    - Otherwise follows whichever browser is visibly active/topmost on screen.
     """
     g = goal.strip()
     has_gecko = bool(_GECKO_BROWSER_RE.search(g))
@@ -222,14 +332,26 @@ def classify_browser_engine(goal: str) -> str:
         return "both"
     if has_gecko:
         return "firefox"
+    if has_chromium:
+        return "chromium"
+    # No browser named: follow the real active browser on screen instead of biasing Brave
+    if active_browser and active_browser in _GECKO_KEYS:
+        return "firefox"
     return "chromium"
 
 
-def classify_backend(goal: str, has_hermes: bool = True, has_wu: bool = True) -> str:
-    """Pick the best backend for a prompt with zero extra UI buttons.
+def classify_backend(
+    goal: str,
+    has_hermes: bool = True,
+    has_wu: bool = True,
+    active_browser: str | None = None,
+    gecko_bidi_live: bool = False,
+) -> str:
+    """Pick the best backend for a prompt with zero extra UI buttons and zero browser bias.
 
-    - 'hermes': Web/browser tasks, URLs, Brave/Chrome (CDP), Zen/Firefox (WebDriver BiDi MCP), abstract DMs.
-    - 'windows-use': Native Windows apps (Paint, Notepad, Explorer, Settings, OS/window controls, UIA+SoM).
+    - 'hermes': Web/browser tasks via Chromium CDP (Brave/Chrome) or WebDriver BiDi MCP (Zen/Firefox).
+    - 'windows-use': Native Windows apps, window management, AND reading an already-open personal
+      Zen/Firefox window that wasn't launched with --marionette (avoids opening a blank profile or Brave!).
     - 'driver': Legacy screen-loop fallback when neither Hermes nor windows-use is available.
     """
     if not has_hermes and not has_wu:
@@ -251,12 +373,14 @@ def classify_backend(goal: str, has_hermes: bool = True, has_wu: bool = True) ->
     has_msg = bool(_MSG_INTENT_RE.search(g))
     has_explicit_browser = bool(_EXPLICIT_BROWSER_OPEN_RE.search(g))
     has_gecko = bool(_GECKO_BROWSER_RE.search(g))
+    has_chromium = bool(_CHROMIUM_BROWSER_RE.search(g))
+    refs_screen = bool(_SCREEN_REF_RE.search(g))
 
     # Window management ("minimize zen window", "resize firefox", "snap brave") always uses windows-use.
     if has_gecko and _WINDOW_MGMT_RE.search(g) and not has_url and not has_search_web:
         return "windows-use"
 
-    # Explicit Zen/Firefox web tasks route to Hermes (@mozilla/firefox-mcp WebDriver BiDi).
+    # Explicit native desktop launch (e.g. "open zen and open notepad", "open vscode").
     _explicit_desktop_launch = bool(
         has_desktop_app
         and re.search(
@@ -268,6 +392,15 @@ def classify_backend(goal: str, has_hermes: bool = True, has_wu: bool = True) ->
     )
     if _explicit_desktop_launch and not has_search_web:
         return "windows-use"
+
+    # If the user refers to what's already open on their screen (e.g. "current browser",
+    # "on my screen", "my github is open in zen") and the target browser is a normal Zen/Firefox
+    # window without --marionette, drive THAT real window via windows-use instead of hijacking Brave
+    # or spawning a blank --autoProfile Zen window!
+    screen_is_gecko = bool(active_browser and active_browser in _GECKO_KEYS)
+    if refs_screen and not gecko_bidi_live and not has_chromium and (has_gecko or screen_is_gecko):
+        return "windows-use"
+
     if has_gecko and not has_desktop_app:
         return "hermes"
 
@@ -1294,7 +1427,7 @@ class SkybarApp:
             return (f"{s}\n", "think")
         return None
 
-    def _run_hermes_browser(self, goal: str) -> None:
+    def _run_hermes_browser(self, goal: str, active_browser_info: tuple[str, str, int] | None = None) -> None:
         """Delegate web/browser automation to Hermes (Chromium CDP or Zen/Firefox WebDriver BiDi MCP)."""
         model = "qwen3.5-skybar:9b"
         t_start = time.perf_counter()
@@ -1303,7 +1436,9 @@ class SkybarApp:
         filter_state = {"in_answer": False, "skip_query": False}
         steps = 0
         reasoning = self.reasoning_level
-        browser_engine = classify_browser_engine(goal)
+        ab_key = active_browser_info[0] if active_browser_info else None
+        ab_hint = f"{_BROWSER_LABELS.get(ab_key, ab_key)} — {active_browser_info[1][:100]}" if active_browser_info else ""
+        browser_engine = classify_browser_engine(goal, active_browser=ab_key)
         route_label = {
             "chromium": "hermes-browser",
             "firefox": "hermes-firefox",
@@ -1312,8 +1447,10 @@ class SkybarApp:
         try:
             self.ui_queue.put(("status", "Working…", FG_MUTED, f"{reasoning} · 0s" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
-                self._append_live_file(f"=== RUN [{route_label}] {model} reasoning={reasoning} :: {goal} ===")
+                self._append_live_file(f"=== RUN [{route_label}] {model} reasoning={reasoning} screen={ab_hint or 'none'} :: {goal} ===")
                 self.ui_queue.put(("log", f"[route] {route_label} · {model} · think={reasoning}\n", "dim"))
+                if ab_hint:
+                    self.ui_queue.put(("log", f"[screen] {ab_hint}\n", "dim"))
 
             def on_line(line: str) -> None:
                 nonlocal steps
@@ -1338,6 +1475,7 @@ class SkybarApp:
                 on_line=on_line,
                 reasoning=reasoning,
                 browser_engine=browser_engine,
+                active_browser=ab_hint,
             )
             total_s = time.perf_counter() - t_start
             if self.cancel_event.is_set() or rc == -1:
@@ -1351,9 +1489,9 @@ class SkybarApp:
                 final_status, final_dot = "Failed", ACCENT_RED
                 if DEBUG_LOGS:
                     self.ui_queue.put(("log", f"[exit] rc={rc} after {total_s:.1f}s\n", "err"))
-            self._append_live_file(f"=== END [hermes-browser] rc={rc} total={total_s:.2f}s steps={steps} ===")
+            self._append_live_file(f"=== END [{route_label}] rc={rc} total={total_s:.2f}s steps={steps} ===")
             self.audit.write({
-                "engine": "hermes-browser", "model": model, "browser": "brave:Default",
+                "engine": route_label, "model": model, "browser": ab_key or browser_engine,
                 "rc": rc, "total_s": round(total_s, 2), "steps": steps, "goal": goal,
             })
         except Exception as exc:
@@ -1365,19 +1503,23 @@ class SkybarApp:
             self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
             self.ui_queue.put(("finished", final_status, final_dot))
 
-    def _run_windows_use(self, goal: str) -> None:
+    def _run_windows_use(self, goal: str, active_browser_info: tuple[str, str, int] | None = None) -> None:
         """Delegate native Windows desktop tasks to windows-use 0.8.1 (UIA + Set-of-Mark + LoopGuard)."""
         final_status = "Done"
         final_dot = ACCENT_GREEN
         model = "qwen3.5-skybar:9b"
         t_start = time.perf_counter()
         reasoning = self.reasoning_level
+        ab_key = active_browser_info[0] if active_browser_info else None
+        ab_hint = f"{_BROWSER_LABELS.get(ab_key, ab_key)} — {active_browser_info[1][:100]}" if active_browser_info else ""
         try:
             starting_fresh = not self._wu_ready.is_set()
             self.ui_queue.put(("status", "Starting desktop agent…" if starting_fresh else "Working…", FG_MUTED, f"desktop · {reasoning}" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
-                self._append_live_file(f"=== RUN [windows-use] {model} reasoning={reasoning} :: {goal} ===")
+                self._append_live_file(f"=== RUN [windows-use] {model} reasoning={reasoning} screen={ab_hint or 'none'} :: {goal} ===")
                 self.ui_queue.put(("log", f"[route] windows-use · {model} · think={reasoning}\n", "dim"))
+                if ab_hint:
+                    self.ui_queue.put(("log", f"[screen] {ab_hint}\n", "dim"))
                 if starting_fresh:
                     self.ui_queue.put(("log", "[wu] cold-starting .venv-wu worker (~35s once)...\n", "dim"))
             proc = self._ensure_wu_worker()
@@ -1396,6 +1538,7 @@ class SkybarApp:
                 "num_ctx": 65536,
                 "reasoning": reasoning,
                 "goal_file": str(self.sandbox_dir / "GOAL.md"),
+                "active_browser": ab_hint,
             }
             proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
             proc.stdin.flush()
@@ -1604,16 +1747,25 @@ class SkybarApp:
         self._show_popover()
         self._set_status("Working…", FG_MUTED, "")
 
-        backend = classify_backend(goal, has_hermes=self._use_hermes_browser, has_wu=self._use_wu)
+        excl = {self._hwnd, self._pop_hwnd, getattr(self.cursor_overlay, "_hwnd", 0)}
+        ab_info = detect_active_browser(exclude_hwnds=excl)
+        ab_key = ab_info[0] if ab_info else None
+        gecko_bidi_live = is_gecko_bidi_attached(ab_key) if (ab_key in _GECKO_KEYS) else False
+        backend = classify_backend(
+            goal,
+            has_hermes=self._use_hermes_browser,
+            has_wu=self._use_wu,
+            active_browser=ab_key,
+            gecko_bidi_live=gecko_bidi_live,
+        )
         self._active_backend = backend
         self._write_goal_md(goal, backend, "qwen3.5-skybar:9b", self.reasoning_level)
         if backend == "hermes":
-            runner = self._run_hermes_browser
+            threading.Thread(target=self._run_hermes_browser, args=(goal, ab_info), daemon=True).start()
         elif backend == "windows-use":
-            runner = self._run_windows_use
+            threading.Thread(target=self._run_windows_use, args=(goal, ab_info), daemon=True).start()
         else:
-            runner = self._run_driver_loop
-        threading.Thread(target=runner, args=(goal,), daemon=True).start()
+            threading.Thread(target=self._run_driver_loop, args=(goal,), daemon=True).start()
 
     def _resolve_confirm(self, choice: str) -> None:
         self.confirm_choice = choice

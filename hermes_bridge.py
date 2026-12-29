@@ -54,6 +54,7 @@ class HermesRunner:
         on_line: Callable[[str], None],
         reasoning: str = "none",
         browser_engine: str = "chromium",
+        active_browser: str = "",
     ) -> int:
         """Run Hermes Agent scoped to sandbox_dir and stream output lines.
 
@@ -70,6 +71,7 @@ class HermesRunner:
         engine = browser_engine.strip().lower()
         if engine not in ("chromium", "firefox", "both"):
             engine = "chromium"
+        screen_note = f"\n[Active browser visibly open on screen: {active_browser}]" if active_browser else ""
         goal_path = sandbox_dir / "GOAL.md"
         if not goal_path.is_file():
             goal_path.write_text(
@@ -79,7 +81,7 @@ class HermesRunner:
         if engine == "firefox":
             toolsets = "firefox,terminal,vision"
             guided_prompt = (
-                f"TASK (execute now in Zen/Firefox using mcp__firefox__* WebDriver BiDi tools): {prompt}\n"
+                f"TASK (execute now in Zen/Firefox using mcp__firefox__* WebDriver BiDi tools): {prompt}{screen_note}\n"
                 "[Call mcp__firefox__* tools directly (NEVER terminal echo). "
                 "Start with mcp__firefox__list_pages (if referencing an open tab) or mcp__firefox__new_page(url). "
                 "Use mcp__firefox__take_snapshot + click_by_uid / fill_by_uid / get_page_text / evaluate_script / screenshot_page. "
@@ -88,16 +90,17 @@ class HermesRunner:
         elif engine == "both":
             toolsets = "browser,firefox,terminal,vision"
             guided_prompt = (
-                f"TASK (dual-browser — route carefully): {prompt}\n"
-                "[Brave/Chrome/Chromium -> browser_exec (DOM/CDP, NO imports; globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js). "
+                f"TASK (dual-browser — route carefully): {prompt}{screen_note}\n"
+                "[Brave/Chrome/Chromium -> browser_exec (DOM/CDP, NO imports; copy FULL refs including leading letter like euefu23; globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js). "
                 "Zen/Firefox -> mcp__firefox__* (WebDriver BiDi: list_pages, new_page, navigate_page, select_page, take_snapshot, get_page_text, click_by_uid, fill_by_uid, evaluate_script, screenshot_page). "
                 "NEVER use mcp__firefox__* for Brave/Chrome tasks. GOAL.md persists across compaction.]"
             )
         else:
             toolsets = "browser,terminal,vision"
             guided_prompt = (
-                f"TASK (execute now in the visible browser — batch calls in ONE browser_exec when possible, e.g. new_tab(url); wait_for_load(); print(page_list()): {prompt}\n"
+                f"TASK (execute now in the visible browser — batch calls in ONE browser_exec when possible, e.g. new_tab(url); wait_for_load(); print(page_list()): {prompt}{screen_note}\n"
                 "[NO imports needed. ALWAYS call the browser_exec TOOL (never the terminal tool!). If no URL is in the task, call browser_exec with list_tabs() FIRST before asking anything — NEVER use terminal echo to ask questions. "
+                "Copy the FULL ref string from page_list() INCLUDING its leading letter (e.g. 'euefu23', NOT 'uefu23'!). "
                 "GOAL.md persists across compaction: call read_goal() after any compaction and update_goal('...') at milestones. "
                 "Globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js]"
             )

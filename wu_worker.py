@@ -53,6 +53,7 @@ def _main() -> None:
 
         task = str(req.get("task", "")).strip()
         goal_file = str(req.get("goal_file") or "").strip()
+        active_browser = str(req.get("active_browser") or "").strip()
         model = str(req.get("model") or DEFAULT_MODEL)
         max_steps = int(req.get("max_steps") or 25)
         use_vision = bool(req.get("use_vision", True))
@@ -121,8 +122,14 @@ def _main() -> None:
                     f"Durable goal anchor: {goal_file} holds the exact active goal and milestones. "
                     "Re-read it with file_tool if the task runs long so you never drift from the goal."
                 )
-            # Map preferred browser from goal text
-            tl = task.lower()
+            if active_browser:
+                instructions.insert(
+                    0,
+                    f"The user's active browser window on screen right now is: {active_browser}. "
+                    "Switch to it with app_tool(mode='switch') and read/use what is already open there (e.g. address bar / tab / page) — do NOT open a different browser!",
+                )
+            # Map preferred browser from goal text or active window
+            tl = (task + " " + active_browser).lower()
             if "chrome" in tl:
                 browser = Browser.CHROME
             elif "edge" in tl:
