@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 390" width="1280" height="390" role="img" aria-label="FreeBrowse — Liquid Glass Local AI Browser and Desktop Agent">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07080d"/>
+      <stop offset="52%" stop-color="#0d1018"/>
+      <stop offset="100%" stop-color="#090b12"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="72%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#2f7cf6" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#2f7cf6" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#2f7cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowSilver" cx="22%" cy="80%" r="46%">
+      <stop offset="0%" stop-color="#c8d2e6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#c8d2e6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pillFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.17"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="pillStroke" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="btnBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4e94ff"/>
+      <stop offset="100%" stop-color="#2268df"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="65%" stop-color="#dce6f8"/>
+      <stop offset="100%" stop-color="#9cc2ff"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.028" stroke-width="1"/>
+    </pattern>
+    <filter id="softShadow" x="-20%" y="-40%" width="140%" height="200%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.62"/>
+    </filter>
+    <clipPath id="cardClip">
+      <rect x="0" y="0" width="1280" height="390" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect width="1280" height="390" fill="url(#bg)"/>
+    <rect width="1280" height="390" fill="url(#grid)"/>
+    <rect width="1280" height="390" fill="url(#glowBlue)"/>
+    <rect width="1280" height="390" fill="url(#glowSilver)"/>
+
+    <!-- Subtle top hairline -->
+    <line x1="24" y1="1" x2="1256" y2="1" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
+
+    <!-- Eyebrow pill -->
+    <g transform="translate(492, 42)">
+      <rect width="296" height="30" rx="15" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
+      <circle cx="18" cy="15" r="4" fill="#34d399"/>
+      <text x="32" y="19.5" fill="#cbd5e1" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" letter-spacing="0.4">100% LOCAL  ·  ZERO UI DEPS  ·  WIN 11</text>
+    </g>
+
+    <!-- Title -->
+    <text x="640" y="138" text-anchor="middle" fill="url(#titleGrad)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="68" font-weight="700" letter-spacing="-2">FreeBrowse</text>
+    <text x="640" y="176" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="20" font-weight="400" letter-spacing="-0.1">Minimal Liquid Glass AI overlay for Chromium, Zen/Firefox, and Windows desktop control</text>
+
+    <!-- Floating Liquid Glass Stadium Pill mockup -->
+    <g filter="url(#softShadow)" transform="translate(362, 212)">
+      <rect x="0" y="0" width="556" height="68" rx="34" fill="url(#pillFill)" stroke="url(#pillStroke)" stroke-width="1.25"/>
+      <!-- Specular top reflection -->
+      <path d="M 42 1.8 H 514" stroke="#ffffff" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
+      <!-- Left prompt placeholder -->
+      <text x="30" y="40.5" fill="#e2e8f0" fill-opacity="0.9" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="500">Control computer</text>
+      <rect x="172" y="24" width="2" height="20" rx="1" fill="#60a5fa" fill-opacity="0.85"/>
+      <!-- Thinking effort chip -->
+      <g transform="translate(418, 20)">
+        <rect width="62" height="28" rx="14" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <circle cx="15" cy="14" r="3.5" fill="#94a3b8"/>
+        <text x="25" y="18.5" fill="#e2e8f0" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Off</text>
+        <path d="M48 12.5 L51.5 16 L55 12.5" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <!-- Blue send circle -->
+      <g transform="translate(494, 13)">
+        <circle cx="21" cy="21" r="21" fill="url(#btnBlue)"/>
+        <path d="M13 21 H28 M22 14.5 L28.5 21 L22 27.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+
+    <!-- Bottom 3-engine strip -->
+    <g transform="translate(226, 316)" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="600">
+      <g transform="translate(0, 0)">
+        <rect width="260" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+        <circle cx="20" cy="18" r="4.5" fill="#60a5fa"/>
+        <text x="34" y="22.5" fill="#cbd5e1">Brave / Chrome · Chromium CDP</text>
+      </g>
+      <g transform="translate(284, 0)">
+        <rect width="260" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+        <circle cx="20" cy="18" r="4.5" fill="#fb923c"/>
+        <text x="34" y="22.5" fill="#cbd5e1">Zen / Firefox · WebDriver BiDi</text>
+      </g>
+      <g transform="translate(568, 0)">
+        <rect width="260" height="36" rx="18" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+        <circle cx="20" cy="18" r="4.5" fill="#34d399"/>
+        <text x="34" y="22.5" fill="#cbd5e1">Windows Apps · UIA + Vision</text>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="389" rx="24" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
+</svg>
