@@ -123,25 +123,17 @@ ACCENT_GREEN = "#34D399"
 ACCENT_RED = "#F87171"
 TRANSPARENT_KEY = "#010203"
 
-PILL_W_IDLE = 304     # Compact floating pill when resting (includes reasoning chip)
-PILL_W_FOCUS = 394    # Immediately widens when clicked/focused
-PILL_W_MAX = 572      # Expands horizontally up to here, then grows downwards!
+PILL_W_IDLE = 310     # Compact floating pill when resting (includes Think toggle)
+PILL_W_FOCUS = 400    # Immediately widens when clicked/focused
+PILL_W_MAX = 578      # Expands horizontally up to here, then grows downwards!
 PILL_W = PILL_W_IDLE
 PILL_H_MIN = 44
 PILL_H_MAX = 200
 PILL_RADIUS = 22      # Full stadium semicircle ends at 44px height
 PILL_H = PILL_H_MIN
-CHIP_W = 50
+CHIP_W = 56
 CHIP_H = 22
-REASONING_LEVELS = (
-    ("none", "Off", "Off", "#7A7A7A"),
-    ("low", "Low", "Low", "#7DD3FC"),
-    ("medium", "Med", "Medium", "#FCD34D"),
-    ("high", "High", "High", "#FB923C"),
-)
-MENU_W = 148
-MENU_H = 146
-MENU_RADIUS = 14
+THINK_ON_LEVEL = "medium"
 DEBUG_LOGS = True     # True = real-time verbose logs in popover + sandbox/skybar_live.log
 LIVE_LOG_MAX_BYTES = 2 * 1024 * 1024  # 2 MB cap (rotates to skybar_live.log.old)
 MAX_LOG_LINES = 500                   # Cap Tk Text memory on long runs
@@ -540,10 +532,6 @@ class SkybarApp:
         self._prefs_path = self.sandbox_dir / "skybar_prefs.json"
         self.reasoning_level = self._load_reasoning_pref()
         self._chip_hover = False
-        self._menu_visible = False
-        self._menu_open_after: str | None = None
-        self._menu_close_after: str | None = None
-        self._menu_hwnd = 0
 
         # Multi-engine zero-button auto-router:
         #   - Hermes Browser Connect (Chromium DOM/CDP on Brave Default profile) for default/Brave/Chrome web tasks
@@ -566,7 +554,6 @@ class SkybarApp:
         self.cursor_overlay = TargetCursorOverlay(self.root)
         self._build_pill()
         self._build_popover()
-        self._build_reason_menu()
         self._apply_pill_geometry()
 
         self.root.update_idletasks()
@@ -590,14 +577,13 @@ class SkybarApp:
             "stop": tk.PhotoImage(data=glass_icons.render_circle_button(28, ACCENT_STOP, ACCENT_STOP_RIM, GLASS_BG, "stop", "#FFFFFF", 0.9)),
             "stop_h": tk.PhotoImage(data=glass_icons.render_circle_button(28, ACCENT_STOP_HOVER, "#FFA0A0", GLASS_BG, "stop", "#FFFFFF", 0.9)),
         }
-        self._chip_icons: dict[tuple[str, bool], tk.PhotoImage] = {}
-        for lvl, _chip_lbl, _menu_lbl, dot_hex in REASONING_LEVELS:
-            self._chip_icons[(lvl, False)] = tk.PhotoImage(
-                data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#252525", "#5C5C5C", GLASS_BG, dot_hex)
-            )
-            self._chip_icons[(lvl, True)] = tk.PhotoImage(
-                data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#353535", "#A0A0A0", GLASS_BG, dot_hex)
-            )
+        # Keyed by (think_on, hovered)
+        self._chip_icons: dict[tuple[bool, bool], tk.PhotoImage] = {
+            (False, False): tk.PhotoImage(data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#252525", "#5C5C5C", GLASS_BG, "#7A7A7A")),
+            (False, True):  tk.PhotoImage(data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#353535", "#A0A0A0", GLASS_BG, "#B0B0B0")),
+            (True, False):  tk.PhotoImage(data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#1D365A", "#60A5FA", GLASS_BG, "#60A5FA")),
+            (True, True):   tk.PhotoImage(data=glass_icons.render_pill_chip(CHIP_W, CHIP_H, "#254673", "#93C5FD", GLASS_BG, "#93C5FD")),
+        }
         self._bg_cache: OrderedDict[tuple[int, int, bool], tk.PhotoImage] = OrderedDict()
 
         # Full-bleed Canvas holds smooth anti-aliased floating stadium pill PNG (cut-out corners!)
@@ -631,14 +617,14 @@ class SkybarApp:
         self.action_btn.bind("<Enter>", lambda _e: self._set_action_hover(True))
         self.action_btn.bind("<Leave>", lambda _e: self._set_action_hover(False))
 
-        # Sleek Liquid Glass reasoning dropdown trigger (hover or click -> Thinking effort menu)
+        # Simple 1-click Liquid Glass Think mode toggle (Off <-> On)
         self.reason_chip = tk.Canvas(
             self.pill, width=CHIP_W, height=CHIP_H, bg=GLASS_BG, bd=0, highlightthickness=0, cursor="hand2"
         )
         self.reason_chip.pack(side="right", padx=(4, 0), anchor="n", pady=(5, 0))
-        self.reason_chip.bind("<Button-1>", lambda _e: self._toggle_reason_menu())
-        self.reason_chip.bind("<Enter>", lambda _e: self._on_chip_enter())
-        self.reason_chip.bind("<Leave>", lambda _e: self._on_chip_leave())
+        self.reason_chip.bind("<Button-1>", lambda _e: self._toggle_think())
+        self.reason_chip.bind("<Enter>", lambda _e: self._set_chip_hover(True))
+        self.reason_chip.bind("<Leave>", lambda _e: self._set_chip_hover(False))
         self._draw_reason_chip()
 
         # Auto-expanding downward multi-line prompt input — pack LAST so it fills remaining width
@@ -665,11 +651,10 @@ class SkybarApp:
         self._draw_pill_glass()
 
     def _load_reasoning_pref(self) -> str:
-        valid = {lvl for lvl, _, _, _ in REASONING_LEVELS}
         try:
             data = json.loads(self._prefs_path.read_text(encoding="utf-8"))
             lvl = str(data.get("reasoning", "none")).strip().lower()
-            return lvl if lvl in valid else "none"
+            return THINK_ON_LEVEL if lvl in ("low", "medium", "high", "on", "true") else "none"
         except Exception:
             return "none"
 
@@ -680,188 +665,27 @@ class SkybarApp:
         except Exception:
             pass
 
-    def _reasoning_label(self) -> str:
-        for lvl, chip_lbl, _menu_lbl, _dot in REASONING_LEVELS:
-            if lvl == self.reasoning_level:
-                return chip_lbl
-        return "Off"
+    @property
+    def _think_on(self) -> bool:
+        return self.reasoning_level != "none"
 
     def _set_chip_hover(self, hover: bool) -> None:
         self._chip_hover = hover
         self._draw_reason_chip()
 
     def _draw_reason_chip(self) -> None:
-        img = self._chip_icons[(self.reasoning_level, self._chip_hover or self._menu_visible)]
+        on = self._think_on
+        img = self._chip_icons[(on, self._chip_hover)]
         c = self.reason_chip
         c.delete("all")
         c.create_image(0, 0, anchor="nw", image=img)
-        txt_color = "#FFFFFF" if (self._chip_hover or self._menu_visible or self.reasoning_level != "none") else FG_SOFT
-        c.create_text(29, CHIP_H // 2, text=self._reasoning_label(), fill=txt_color, font=(UI_FONT, 7), anchor="center")
+        txt_color = "#FFFFFF" if (on or self._chip_hover) else FG_SOFT
+        c.create_text(33, CHIP_H // 2, text="Think", fill=txt_color, font=(UI_FONT, 7), anchor="center")
 
-    def _build_reason_menu(self) -> None:
-        self.reason_menu = tk.Toplevel(self.root)
-        self.reason_menu.overrideredirect(True)
-        self.reason_menu.attributes("-topmost", True)
-        self.reason_menu.attributes("-transparentcolor", TRANSPARENT_KEY)
-        self.reason_menu.attributes("-alpha", 0.92)
-        self.reason_menu.configure(bg=TRANSPARENT_KEY)
-        self.reason_menu.withdraw()
-
-        self._menu_bg_png = glass_icons.render_glass_pill_bg(
-            MENU_W, MENU_H, GLASS_BUBBLE, GLASS_BUBBLE_RIM, GLASS_RIM_TOP,
-            radius=float(MENU_RADIUS), key_hex=TRANSPARENT_KEY,
-        )
-        self._menu_bg_img = tk.PhotoImage(data=self._menu_bg_png)
-        mc = tk.Canvas(self.reason_menu, width=MENU_W, height=MENU_H, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
-        mc.pack(fill="both", expand=True)
-        mc.create_image(0, 0, anchor="nw", image=self._menu_bg_img)
-
-        inner = tk.Frame(mc, bg=GLASS_BUBBLE, bd=0)
-        mc.create_window(10, 10, anchor="nw", window=inner, width=MENU_W - 20, height=MENU_H - 20)
-
-        hdr = tk.Label(
-            inner, text="Thinking effort", fg="#8E8E93", bg=GLASS_BUBBLE,
-            font=(UI_FONT, 8), anchor="w", padx=6, pady=2,
-        )
-        hdr.pack(fill="x", pady=(0, 3))
-
-        self._menu_rows: dict[str, tuple[tk.Frame, tk.Label, tk.Label]] = {}
-        for lvl, _chip_lbl, menu_lbl, dot_hex in REASONING_LEVELS:
-            row = tk.Frame(inner, bg=GLASS_BUBBLE, height=25, cursor="hand2")
-            row.pack(fill="x", pady=0)
-            row.pack_propagate(False)
-
-            dot = tk.Canvas(row, width=8, height=8, bg=GLASS_BUBBLE, highlightthickness=0, bd=0)
-            dot.pack(side="left", padx=(7, 7))
-            dot.create_oval(1, 1, 7, 7, fill=dot_hex, outline="")
-
-            lbl = tk.Label(
-                row, text=menu_lbl, fg=FG_SOFT, bg=GLASS_BUBBLE,
-                font=(UI_FONT, 9), anchor="w", cursor="hand2",
-            )
-            lbl.pack(side="left", fill="x", expand=True)
-
-            chk = tk.Label(
-                row, text="", fg=FG, bg=GLASS_BUBBLE,
-                font=(UI_FONT, 8), anchor="e", padx=7, cursor="hand2",
-            )
-            chk.pack(side="right")
-
-            self._menu_rows[lvl] = (row, lbl, chk)
-
-            for w in (row, dot, lbl, chk):
-                w.bind("<Button-1>", lambda _e, lv=lvl: self._select_reasoning(lv))
-                w.bind("<Enter>", lambda _e, lv=lvl, r=row, d=dot, l=lbl, ck=chk: self._on_menu_row_hover(lv, r, d, l, ck, True))
-                w.bind("<Leave>", lambda _e, lv=lvl, r=row, d=dot, l=lbl, ck=chk: self._on_menu_row_hover(lv, r, d, l, ck, False))
-
-        for w in (self.reason_menu, mc, inner, hdr):
-            w.bind("<Enter>", lambda _e: self._cancel_menu_close())
-            w.bind("<Leave>", lambda _e: self._schedule_menu_close())
-        self._refresh_reason_menu()
-
-    def _refresh_reason_menu(self) -> None:
-        for lvl, (row, lbl, chk) in self._menu_rows.items():
-            active = lvl == self.reasoning_level
-            lbl.configure(fg="#FFFFFF" if active else FG_SOFT)
-            chk.configure(text="✓" if active else "")
-
-    def _on_menu_row_hover(self, lvl: str, row: tk.Frame, dot: tk.Canvas, lbl: tk.Label, chk: tk.Label, entering: bool) -> None:
-        if entering:
-            self._cancel_menu_close()
-            bg = "#2C2C2E"
-            for w in (row, dot, lbl, chk):
-                w.configure(bg=bg)
-            lbl.configure(fg="#FFFFFF")
-        else:
-            bg = GLASS_BUBBLE
-            for w in (row, dot, lbl, chk):
-                w.configure(bg=bg)
-            lbl.configure(fg="#FFFFFF" if lvl == self.reasoning_level else FG_SOFT)
-            self._schedule_menu_close()
-
-    def _cancel_menu_open(self) -> None:
-        if self._menu_open_after is not None:
-            try:
-                self.root.after_cancel(self._menu_open_after)
-            except Exception:
-                pass
-            self._menu_open_after = None
-
-    def _cancel_menu_close(self) -> None:
-        if self._menu_close_after is not None:
-            try:
-                self.root.after_cancel(self._menu_close_after)
-            except Exception:
-                pass
-            self._menu_close_after = None
-
-    def _schedule_menu_close(self) -> None:
-        self._cancel_menu_close()
-        self._menu_close_after = self.root.after(200, self._hide_reason_menu)
-
-    def _on_chip_enter(self) -> None:
-        self._set_chip_hover(True)
-        self._cancel_menu_close()
-        if not self._menu_visible:
-            self._cancel_menu_open()
-            self._menu_open_after = self.root.after(120, self._show_reason_menu)
-
-    def _on_chip_leave(self) -> None:
-        self._set_chip_hover(False)
-        self._cancel_menu_open()
-        if self._menu_visible:
-            self._schedule_menu_close()
-
-    def _position_reason_menu(self) -> None:
-        self.root.update_idletasks()
-        cx = self.reason_chip.winfo_rootx() + CHIP_W
-        mx = max(0, min(self.screen_w - MENU_W, cx - MENU_W + 8))
-        my = self.pos_y + self.pill_h + 4
-        self.reason_menu.geometry(f"{MENU_W}x{MENU_H}+{mx}+{my}")
-
-    def _show_reason_menu(self) -> None:
-        self._menu_open_after = None
-        self._cancel_menu_close()
-        self._refresh_reason_menu()
-        self._position_reason_menu()
-        self._menu_visible = True
-        self._draw_reason_chip()
-        self.reason_menu.deiconify()
-        self.reason_menu.lift()
-        if not self._menu_hwnd:
-            self.reason_menu.update_idletasks()
-            self._menu_hwnd = get_top_level_hwnd(self.reason_menu)
-            set_tool_window(self._menu_hwnd)
-            exclude_from_capture(self._menu_hwnd)
-
-    def _hide_reason_menu(self) -> None:
-        self._menu_close_after = None
-        self._cancel_menu_open()
-        if not self._menu_visible:
-            return
-        self._menu_visible = False
-        self._draw_reason_chip()
-        self.reason_menu.withdraw()
-
-    def _toggle_reason_menu(self) -> None:
-        self._cancel_menu_open()
-        self._cancel_menu_close()
-        if self._menu_visible:
-            self._hide_reason_menu()
-        else:
-            self._show_reason_menu()
-
-    def _select_reasoning(self, level: str) -> None:
-        self.reasoning_level = level
+    def _toggle_think(self) -> None:
+        self.reasoning_level = "none" if self._think_on else THINK_ON_LEVEL
         self._save_reasoning_pref()
-        self._refresh_reason_menu()
         self._draw_reason_chip()
-        self._hide_reason_menu()
-
-    def _cycle_reasoning(self) -> None:
-        order = [lvl for lvl, _, _, _ in REASONING_LEVELS]
-        idx = (order.index(self.reasoning_level) + 1) % len(order) if self.reasoning_level in order else 0
-        self._select_reasoning(order[idx])
 
     def _set_action_hover(self, hover: bool) -> None:
         self._action_hover = hover
@@ -1177,8 +1001,6 @@ class SkybarApp:
         self._drag_origin = (event.x_root - self.pos_x, event.y_root - self.pos_y)
 
     def _drag_move(self, event) -> None:
-        if self._menu_visible:
-            self._hide_reason_menu()
         self.pos_x = max(0, min(self.screen_w - self.pill_w, event.x_root - self._drag_origin[0]))
         self.pos_y = max(0, min(self.screen_h - self.pill_h, event.y_root - self._drag_origin[1]))
         self.center_x = self.pos_x + self.pill_w // 2
@@ -1202,9 +1024,7 @@ class SkybarApp:
         self._resize_pill_to_content()
 
     def _on_escape_key(self) -> None:
-        if self._menu_visible:
-            self._hide_reason_menu()
-        elif self.running:
+        if self.running:
             self._emergency_stop("Esc key")
         elif self.popover_visible:
             self._hide_popover()
@@ -1785,7 +1605,6 @@ class SkybarApp:
         self._active_rim = True
         self._draw_pill_glass()
         self._draw_action_btn()
-        self._hide_reason_menu()
         self._clear_log()
         self._show_popover()
         self._set_status("Working…", FG_MUTED, "")
@@ -1828,8 +1647,6 @@ class SkybarApp:
     def _on_close(self) -> None:
         self.cancel_event.set()
         self.confirm_event.set()
-        self._cancel_menu_open()
-        self._cancel_menu_close()
         if self._anim_after_id is not None:
             try:
                 self.root.after_cancel(self._anim_after_id)
@@ -1839,7 +1656,6 @@ class SkybarApp:
         self._close_live_file()
         self.hermes.stop()
         self._kill_wu_worker()
-        self.reason_menu.destroy()
         self.cursor_overlay.win.destroy()
         self.pop.destroy()
         self.root.destroy()

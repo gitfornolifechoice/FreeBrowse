@@ -86,7 +86,7 @@ Same structured JSON routing prompt (`max_tokens=1024`, warm GPU, zero model rel
 | **Medium** | `medium` | 16.60 s | 1,024 | 61.7 tok/s | 4,384 | Hit token cap in `<think>` |
 | **High** | `high` | 16.50 s | 1,024 | 62.1 tok/s | 4,300 | Hit token cap in `<think>` |
 
-> Ollama's `/v1/chat/completions` ignores `think: false` — only `reasoning_effort: "none"` disables thinking. Keeping **Off** as the default makes routine navigation **~22× faster**, while `Low`/`Medium`/`High` remain one click away for complex reasoning.
+> Ollama's `/v1/chat/completions` ignores `think: false` — only `reasoning_effort: "none"` disables thinking. Because `Low`, `Medium`, and `High` behaved identically in practice (`~16.4–16.6s`), the UI exposes a simple **Think On / Off** toggle (`Off` = `none`, `On` = `medium`, **~22× faster** with `Off`).
 
 ### 3. Zen Browser WebDriver BiDi (`@mozilla/firefox-mcp`, headless)
 
@@ -114,7 +114,7 @@ Same structured JSON routing prompt (`max_tokens=1024`, warm GPU, zero model rel
 ## ✨ Features
 
 - **Liquid Glass Stadium Pill** (`app.py`, `glass_icons.py`) — pure neutral SDF anti-aliased dark glass (`304 → 394 → 572px`), downward spring expansion, `WDA_EXCLUDEFROMCAPTURE` (invisible to screenshots/screen recordings).
-- **Thinking Effort Dropdown** — hover or click the chip beside `→` to switch `Off` / `Low` / `Medium` / `High`, persisted in `sandbox\skybar_prefs.json`.
+- **Think Mode Toggle** — single-click pill chip beside `→` switches **Think Off** (`none`, fastest default) ↔ **Think On** (`medium`), persisted in `sandbox\skybar_prefs.json` (no dropdown needed since `low`/`medium`/`high` measured identically).
 - **Hybrid DOM + Vision** — exact DOM refs first (`page_list`, `read_section`, `click_ref`, `fill_ref`, `take_snapshot`, `click_by_uid`), with `see()` / `screenshot_page` fallback and a visible `32×38` SVG cursor in Chromium.
 - **Durable `GOAL.md` Anchor** — writes `sandbox\GOAL.md` before every run (`read_goal()` / `update_goal()` exposed in `browser_exec`, `SKYBAR_GOAL_FILE` passed to both backends) plus `proactive_prune_tokens: 24000` to keep long runs anchored.
 - **Memory & Log Hardening** — LRU `_bg_cache` (`48` entries), `500`-line UI log cap, rotating logs (`skybar_live.log` @ `2 MB`, `session_log.jsonl` @ `5 MB`), Win32 single-instance mutex (`Local\HermesSkybarSingleInstance`).

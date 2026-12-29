@@ -72,12 +72,11 @@
       <!-- Left prompt placeholder -->
       <text x="30" y="40.5" fill="#e2e8f0" fill-opacity="0.9" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="500">Control computer</text>
       <rect x="172" y="24" width="2" height="20" rx="1" fill="#60a5fa" fill-opacity="0.85"/>
-      <!-- Thinking effort chip -->
-      <g transform="translate(418, 20)">
-        <rect width="62" height="28" rx="14" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+      <!-- Think mode toggle chip -->
+      <g transform="translate(414, 20)">
+        <rect width="68" height="28" rx="14" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
         <circle cx="15" cy="14" r="3.5" fill="#94a3b8"/>
-        <text x="25" y="18.5" fill="#e2e8f0" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Off</text>
-        <path d="M48 12.5 L51.5 16 L55 12.5" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="25" y="18.5" fill="#e2e8f0" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600">Think</text>
       </g>
       <!-- Blue send circle -->
       <g transform="translate(494, 13)">
