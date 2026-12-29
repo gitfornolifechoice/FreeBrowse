@@ -1,0 +1,151 @@
+"""Subprocess bridge to the installed Hermes Agent CLI (browser/web/terminal/skills)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import subprocess
+import threading
+from typing import Callable, Optional
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def find_hermes_exe() -> Optional[str]:
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    candidate = Path(local_app) / "hermes" / "bin" / "hermes.exe"
+    if candidate.is_file():
+        return str(candidate)
+    return "hermes"
+
+
+class HermesRunner:
+    def __init__(self) -> None:
+        self._proc: Optional[subprocess.Popen] = None
+        self._lock = threading.Lock()
+
+    def stop(self) -> None:
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+        if proc and proc.poll() is None:
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    timeout=5,
+                )
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+
+    def run(
+        self,
+        prompt: str,
+        model: str,
+        sandbox_dir: Path,
+        driver_mode: bool,
+        cancel_event: threading.Event,
+        on_line: Callable[[str], None],
+        reasoning: str = "none",
+        browser_engine: str = "chromium",
+    ) -> int:
+        """Run Hermes Agent scoped to sandbox_dir and stream output lines.
+
+        browser_engine:
+          - 'chromium': Brave/Chrome/default via Hermes Browser Connect (-t browser,terminal,vision)
+          - 'firefox':  Zen/Firefox via @mozilla/firefox-mcp BiDi (-t firefox,terminal,vision)
+          - 'both':     Dual-browser prompts comparing/using both (-t browser,firefox,terminal,vision)
+        """
+        sandbox_dir.mkdir(parents=True, exist_ok=True)
+        exe = find_hermes_exe()
+        level = reasoning.strip().lower()
+        if level not in ("none", "low", "medium", "high"):
+            level = "none"
+        engine = browser_engine.strip().lower()
+        if engine not in ("chromium", "firefox", "both"):
+            engine = "chromium"
+        goal_path = sandbox_dir / "GOAL.md"
+        if not goal_path.is_file():
+            goal_path.write_text(
+                f"# Active Goal\n{prompt.strip()}\n\n## Progress\n- [ ] Started\n",
+                encoding="utf-8",
+            )
+        if engine == "firefox":
+            toolsets = "firefox,terminal,vision"
+            guided_prompt = (
+                f"TASK (execute now in Zen/Firefox using mcp__firefox__* WebDriver BiDi tools): {prompt}\n"
+                "[Call mcp__firefox__* tools directly (NEVER terminal echo). "
+                "Start with mcp__firefox__list_pages (if referencing an open tab) or mcp__firefox__new_page(url). "
+                "Use mcp__firefox__take_snapshot + click_by_uid / fill_by_uid / get_page_text / evaluate_script / screenshot_page. "
+                f"GOAL.md ({goal_path}) persists across compaction — keep progress updated on long tasks.]"
+            )
+        elif engine == "both":
+            toolsets = "browser,firefox,terminal,vision"
+            guided_prompt = (
+                f"TASK (dual-browser — route carefully): {prompt}\n"
+                "[Brave/Chrome/Chromium -> browser_exec (DOM/CDP, NO imports; globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js). "
+                "Zen/Firefox -> mcp__firefox__* (WebDriver BiDi: list_pages, new_page, navigate_page, select_page, take_snapshot, get_page_text, click_by_uid, fill_by_uid, evaluate_script, screenshot_page). "
+                "NEVER use mcp__firefox__* for Brave/Chrome tasks. GOAL.md persists across compaction.]"
+            )
+        else:
+            toolsets = "browser,terminal,vision"
+            guided_prompt = (
+                f"TASK (execute now in the visible browser — batch calls in ONE browser_exec when possible, e.g. new_tab(url); wait_for_load(); print(page_list()): {prompt}\n"
+                "[NO imports needed. ALWAYS call the browser_exec TOOL (never the terminal tool!). If no URL is in the task, call browser_exec with list_tabs() FIRST before asking anything — NEVER use terminal echo to ask questions. "
+                "GOAL.md persists across compaction: call read_goal() after any compaction and update_goal('...') at milestones. "
+                "Globals: list_tabs, switch_tab, new_tab, goto_url, wait_for_load, page_info, page_list, page_text, read_section, read_goal, update_goal, click_ref, fill_ref, click_text, seek_video_end, see, click_at_xy, type_text, js]"
+            )
+        cmd = [exe, "-m", model, "--in", str(sandbox_dir), "-t", toolsets, "--reasoning", level]
+        if driver_mode:
+            # Skip interactive confirmation prompts for fast autonomous browser turns
+            cmd.append("--yolo")
+        cmd += ["chat", "-q", guided_prompt]
+
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUNBUFFERED"] = "1"
+        env["NO_COLOR"] = "1"
+        env["TERM"] = "dumb"
+        env["OLLAMA_HOST"] = "127.0.0.1:11434"
+        env["OLLAMA_KEEP_ALIVE"] = "15m"
+        env["SKYBAR_GOAL_FILE"] = str(goal_path)
+
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        with self._lock:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=str(sandbox_dir),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                bufsize=1,
+                creationflags=creationflags,
+            )
+            self._proc = proc
+
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                if cancel_event.is_set():
+                    self.stop()
+                    return -1
+                clean = _ANSI_RE.sub("", line).replace("\r", "")
+                if clean.strip():
+                    on_line(clean)
+            proc.wait()
+            return int(proc.returncode or 0)
+        finally:
+            with self._lock:
+                if self._proc is proc:
+                    self._proc = None

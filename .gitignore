@@ -1,0 +1,31 @@
+# Local virtual environments & runtime state (never commit)
+.venv-wu/
+.venv/
+venv/
+sandbox/
+
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs, prefs, and session data
+*.log
+*.log.old
+*.jsonl
+*.jsonl.old
+skybar_prefs.json
+GOAL.md
+
+# Build artifacts & compiled executables (upload HermesSkybar.exe as a GitHub Release asset)
+build/
+dist/
+*.spec
+HermesSkybar.exe
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
