@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/UI%20Deps-Zero-0f172a?style=for-the-badge" alt="Zero UI Dependencies" />
   </p>
 
-  <p><strong>An AI browser &amp; desktop agent that refuses to phone home.</strong><br />
+  <p><strong>A privacy-first local AI browser &amp; desktop agent for Windows 11 — powered by Ollama, Chrome DevTools Protocol (CDP), WebDriver BiDi (Zen/Firefox), and Windows UI Automation.</strong><br />
   No cloud LLM APIs. No telemetry. No remote browser relays. Every screenshot, DOM tree, prompt, and keystroke stays on your own GPU and disk.</p>
 
   <p>
@@ -23,6 +23,8 @@
     <a href="#-safety-limits">Safety Limits</a> ·
     <a href="#benchmarks">Measured Results</a> ·
     <a href="#-known-failures--not-run">Known Failures</a> ·
+    <a href="CONTRIBUTING.md">Contributing</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
     <a href="#-license">License</a>
   </p>
 </div>
@@ -210,7 +212,13 @@ Strict checks written before running; isolated headless Brave (`Chrome/159.0.815
 - **WebArena Verified:** **Not run** (Docker Desktop stopped / tight host RAM).
 - **Live UI run for new `app.py` approval/answer panel:** Tested against a **mock agent only** (`12/12`); live Hermes gateway + real browser UI check not yet run.
 - **`HermesSkybar.exe` stale relative to working tree:** Not rebuilt after the latest uncommitted `app.py` and `hermes_bridge.py` edits.
-- **`safety.CONFIRM_RISKY_ACTIONS`:** Currently `False` in `safety.py` for the legacy driver fallback.
+- **`safety.CONFIRM_RISKY_ACTIONS`:** Enabled (`True` in `safety.py`); `wu_worker.py` does not yet have an interactive Allow/Deny handshake for its native desktop tools.
+
+---
+
+## 🤝 Contributing & Changelog
+
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** for local-only rules and test commands, **[CHANGELOG.md](CHANGELOG.md)** for release notes, and use the [bug report](.github/ISSUE_TEMPLATE/bug_report.md) or [feature request](.github/ISSUE_TEMPLATE/feature_request.md) templates when opening issues.
 
 ---
 
