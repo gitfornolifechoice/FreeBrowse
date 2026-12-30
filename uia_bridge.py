@@ -40,7 +40,10 @@ _HEADER_ROLES = {"TextControl": "text", "TitleBarControl": "title"}
 
 _WS_RE = re.compile(r"\s+")
 _ADDR_HINT_RE = re.compile(r"\b(?:address|location|url|search\s+with|go\s+to\s+a\s+web|navigation)\b", re.IGNORECASE)
-_BARE_URL_RE = re.compile(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?(?:/\S*)?$")
+_BARE_URL_RE = re.compile(
+    r"^(?:localhost(?::\d{1,5}(?:[/?#]\S*)?|[/?#]\S*)|(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::\d{1,5})?(?:[/?#]\S*)?)$",
+    re.IGNORECASE,
+)
 
 
 def _extract_value_url(el) -> str:
@@ -63,7 +66,9 @@ def _extract_value_url(el) -> str:
         if raw.lower().startswith(("http://", "https://")):
             return raw
         if _BARE_URL_RE.match(raw):
-            return "https://" + raw
+            low = raw.lower()
+            scheme = "http://" if low.startswith(("localhost", "127.0.0.1")) else "https://"
+            return scheme + raw
     return ""
 
 

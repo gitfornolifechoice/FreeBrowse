@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import threading
 from typing import Callable, Optional
@@ -17,7 +18,7 @@ def find_hermes_exe() -> Optional[str]:
     candidate = Path(local_app) / "hermes" / "bin" / "hermes.exe"
     if candidate.is_file():
         return str(candidate)
-    return "hermes"
+    return shutil.which("hermes")
 
 
 class HermesRunner:
@@ -25,8 +26,10 @@ class HermesRunner:
         self._proc: Optional[subprocess.Popen] = None
         self._lock = threading.Lock()
 
-    def stop(self) -> None:
+    def stop(self, expected_proc: Optional[subprocess.Popen] = None) -> None:
         with self._lock:
+            if expected_proc is not None and self._proc is not expected_proc:
+                return
             proc = self._proc
             self._proc = None
         if proc and proc.poll() is None:
@@ -43,6 +46,11 @@ class HermesRunner:
                     proc.terminate()
                 except Exception:
                     pass
+        if proc and proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
 
     def run(
         self,
@@ -66,6 +74,9 @@ class HermesRunner:
         """
         sandbox_dir.mkdir(parents=True, exist_ok=True)
         exe = find_hermes_exe()
+        if not exe:
+            on_line("Error: Hermes CLI executable not found.\n")
+            return 127
         level = reasoning.strip().lower()
         if level not in ("none", "low", "medium", "high"):
             level = "none"
@@ -73,11 +84,13 @@ class HermesRunner:
         if engine not in ("chromium", "firefox", "both"):
             engine = "chromium"
         ctx_parts = []
-        if active_browser:
-            ctx_parts.append(f"Active browser visibly open on screen: {active_browser}")
-        if active_url:
+        clean_ab = " ".join(str(active_browser or "").split())[:160]
+        clean_url = " ".join(str(active_url or "").split())[:512]
+        if clean_ab:
+            ctx_parts.append(f"Active browser visibly open on screen: {clean_ab}")
+        if clean_url:
             ctx_parts.append(
-                f"EXACT active URL on screen right now: {active_url} — use this EXACT URL verbatim for 'this link'/'this repo'; NEVER invent or recall another URL!"
+                f"EXACT active URL on screen right now: {clean_url} — use this EXACT URL verbatim for 'this link'/'this repo'; NEVER invent or recall another URL!"
             )
         screen_note = ("\n[" + " | ".join(ctx_parts) + "]") if ctx_parts else ""
         goal_path = sandbox_dir / "GOAL.md"
@@ -147,16 +160,26 @@ class HermesRunner:
 
         try:
             assert proc.stdout is not None
-            for line in proc.stdout:
+            try:
+                for line in proc.stdout:
+                    if cancel_event.is_set():
+                        self.stop(expected_proc=proc)
+                        return -1
+                    clean = _ANSI_RE.sub("", line).replace("\r", "")
+                    if clean.strip():
+                        on_line(clean)
+            except (ValueError, OSError):
                 if cancel_event.is_set():
-                    self.stop()
                     return -1
-                clean = _ANSI_RE.sub("", line).replace("\r", "")
-                if clean.strip():
-                    on_line(clean)
+                raise
             proc.wait()
             return int(proc.returncode or 0)
         finally:
+            try:
+                if proc.stdout is not None:
+                    proc.stdout.close()
+            except Exception:
+                pass
             with self._lock:
                 if self._proc is proc:
                     self._proc = None

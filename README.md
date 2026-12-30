@@ -39,7 +39,7 @@ Giving an AI agent access to your browser and desktop shouldn't mean streaming y
 | **Zen / Firefox profile** | Isolated `--autoProfile` under `~/.firefox-mcp/` — your daily Zen profile stays untouched |
 | **Telemetry & analytics** | Explicitly disabled (`ANONYMIZED_TELEMETRY=false`, `WINDOWS_USE_TELEMETRY=false`, `POSTHOG_DISABLED=true`, `LITELLM_LOCAL_MODEL_COST_MAP=True`) |
 | **Logs, prefs & goal state** | Local `sandbox\` only, auto-rotated (`2 MB` / `5 MB`) and gitignored |
-| **UI dependencies** | **0** third-party Python packages — pure stdlib `tkinter` + `ctypes` (`12.53 MB` `.exe`) |
+| **UI dependencies** | **0** third-party Python packages — pure stdlib `tkinter` + `ctypes` (`12.54 MB` `.exe`) |
 | **Privileges** | Standard Windows user permissions — **never** requests Administrator/UAC |
 
 <sub>Honest note: websites you ask FreeBrowse to visit still connect directly from your browser like normal browsing, and initial setup downloads the runtime packages (`Ollama` model, `@mozilla/firefox-mcp`, `geckodriver`). Once installed, the agent itself sends zero prompts, DOM snapshots, or screenshots to any third-party AI service.</sub>
@@ -110,9 +110,9 @@ Real unit-tested Python tasks run locally (`exec` + assertions, `max_tokens=2048
 
 | Metric | Value |
 | :--- | ---: |
-| Python codebase | **8 files · 4,396 LOC** |
+| Python codebase | **8 files · 4,873 LOC** |
 | UI shell third-party pip deps | **0** (pure stdlib `tkinter` + `ctypes`) |
-| Packaged `HermesSkybar.exe` | **12.53 MB** (`12,529,404` bytes · `930` Tcl/Tk entries) |
+| Packaged `HermesSkybar.exe` | **12.54 MB** (`12,539,166` bytes · `930` Tcl/Tk entries) |
 
 ---
 
@@ -122,19 +122,22 @@ Audited locally on `2026-12-30` — **0** unused imports, **0** unused constants
 
 | Suite | Result |
 | :--- | :--- |
-| Adversarial & coding router (53 prompts incl. 10 KB fuzz, unicode, prompt injection) | **53 / 53 (100%)** · `23.07 µs/prompt` (`9.92 µs` on normal 29-case set) |
-| URL & safety fuzz (`javascript:`, `vbscript:`, `file://`, `data:`, CRLF, null byte, overlay self-click) | **17 / 17 blocked · 4 / 4 allowed · self-click blocked** |
+| Adversarial & usability router (48 link/desktop + 53 prior fuzz prompts) | **48 / 48 & 53 / 53 (100%)** · `23.07 µs/prompt` fuzz |
+| URL & safety fuzz (`javascript:`, `vbscript:`, `file://`, `data:`, CRLF, `\x1f`, empty host, bad port, bare `host:port`) | **41 / 41 blocked · 12 / 12 allowed · 0 warnings** |
+| UIA address-bar extraction (full URLs, bare `localhost:port/path`, `?query`, `#hash`, COM errors) | **9 / 9 extracted · 10 / 10 rejected** |
+| Live Zen BiDi multi-page link E2E (query+hash, HTTP 302 redirect, relative link, form submit) | **PASS (`5.58 s`)** |
+| Live `wu_worker` + local LLM (`tools_patched=15`, 9/9 malformed stdin, verbatim URL recall) | **PASS (`3.07 s` verbatim URL)** |
+| Concurrency & cancel guards (`_run_gen`, stale kill/log/`GOAL.md`, `BrokenPipeError`, `16T × 200` `AuditLogger`) | **PASS (10 / 10 rollout QA · 0 failures)** |
 | Malformed LLM JSON / `NaN` / `Inf` / missing `drag` `x2,y2` / `LoopGuard` ping-pong & stall abort | **PASS** |
-| `AuditLogger` concurrent rotation race (8 threads × 250 writes across `MAX_BYTES`) | **PASS (0 errors, valid JSONL)** |
-| `_filter_hermes_line()` ANSI / emoji / `🔌` MCP / 5 KB line fuzz | **PASS (18 × 2 modes)** |
+| `_filter_hermes_line()` ANSI / emoji / `🔌` MCP / 5,088 real log lines × 2 modes | **PASS** |
 
 ### Key Security & Reliability Fixes
-- **Strict URL allowlist (`normalize_http_url`)** — blocks `vbscript:`, `javascript:`, `file://`, `data:`, CRLF/null bytes, and empty hosts via `urllib.parse.urlparse`.
-- **Ollama health check (`is_ollama_alive`)** — fixed `_ensure_ollama_running()` so it actually boots your local Ollama daemon instead of trusting fallback model names.
-- **Thread-safe `AuditLogger`** — guarded log rotation + append with `threading.Lock()`.
-- **Fail-safe input injection** — `drag` releases `LEFTUP` in `try/finally` and fixes pixel/normalized defaults; `_type_unicode()` handles non-BMP emoji via UTF-16 surrogates; `_safe_int`/`_safe_float` prevent `NaN`/`Inf` crashes.
-- **Hardened parsers & worker** — `parse_action_json()` scans balanced JSON objects via `raw_decode`; `wu_worker.py` rejects non-dict stdin payloads.
-- **Dead-code removal** — stripped unused `capture_screen_png`, `DWMWA_CAPTION_COLOR`, `ACCENT_ENABLE_BLURBEHIND`, `PILL_W`, `PILL_H`, and `MODE_SANDBOX`.
+- **Strict URL allowlist (`normalize_http_url`)** — blocks `vbscript:`, `javascript:`, `file://`, `data:`, CRLF/null/`\x1c`–`\x1f` control chars (checked before `.strip()`), empty hosts (`http://:80`), and out-of-range ports (`:99999`), while cleanly supporting bare dev links (`localhost:3000`, `127.0.0.1:8080/health`, `example.com:8080/api`).
+- **Exact active-URL capture & anti-hallucination** — `read_browser_url_uia()` extracts bare `localhost:port/path`, `?query`, and `#hash` URLs non-intrusively; `app.py` persists them in `GOAL.md`; `hermes_bridge.py` and `wu_worker.py` sanitize CR/LF and inject the verbatim URL directly into the prompt (`3.07 s` exact recall in live test).
+- **Zero-freeze & race-free run lifecycle** — offloads browser/UIA detection and automatic `_ensure_ollama_running()` cold-start (with `PATH` fallback) off the Tk thread; guards cancel/stop, `taskkill /F /T`, `GOAL.md`, live-log handles, and `BrokenPipeError` retries with monotonic `run_gen` and `expected_proc`.
+- **Full-browser window-mgmt routing & worker hardening** — routes window minimize/maximize/resize/close for Chromium and Gecko to `windows-use`; clamps `max_steps`/`num_ctx`; matches browser names on word boundaries (ignoring `"edge case"`); guards `thought=None` across all `15` `windows-use` tools.
+- **Ollama health check & thread-safe logging** — `is_ollama_alive()` performs real HTTP liveness checks; `AuditLogger` rotates under `threading.Lock()`.
+- **Fail-safe input injection & dead-code removal** — `drag` releases `LEFTUP` in `try/finally`; `_type_unicode()` handles non-BMP emoji via UTF-16 surrogates; `_safe_int`/`_safe_float` prevent `NaN`/`Inf` crashes; `parse_action_json()` uses balanced `raw_decode`.
 
 ---
 

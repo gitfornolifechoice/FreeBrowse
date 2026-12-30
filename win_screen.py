@@ -498,23 +498,31 @@ def _safe_int(val, default: int) -> int:
 
 def normalize_http_url(raw_url: str) -> Optional[str]:
     """Validate and normalize an http(s) URL; returns None for unsafe/malformed schemes."""
-    u = str(raw_url or "").strip()
-    if not u or any(ord(ch) < 32 or ch in ("\r", "\n", "\t") for ch in u):
+    raw_s = str(raw_url or "")
+    # Reject ASCII control chars (incl. \x1c-\x1f which str.strip() otherwise removes) and DEL.
+    u = raw_s.strip(" ")
+    if not u or any(ord(ch) < 32 or ord(ch) == 127 or ch.isspace() for ch in u):
         return None
     if "://" not in u:
         # Reject non-web schemes like javascript:, vbscript:, file:, data:, mailto:, cmd:
         first_seg = u.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-        if ":" in first_seg:
+        if re.fullmatch(r"(?:localhost|127\.0\.0\.1|\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})", first_seg):
+            u = "http://" + u
+        elif re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+:(\d{1,5})", first_seg):
+            port = int(first_seg.rsplit(":", 1)[1])
+            u = ("https://" if port == 443 else "http://") + u
+        elif ":" in first_seg:
             return None
-        if "." in first_seg and re.match(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$", first_seg):
+        elif "." in first_seg and re.match(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$", first_seg):
             u = "https://" + u
         else:
             return None
     try:
         parsed = urlparse(u)
+        _ = parsed.port  # Validates numeric port in [0, 65535]
     except ValueError:
         return None
-    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
         return None
     return u
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import traceback
 
@@ -46,18 +47,42 @@ def _patch_optional_thought() -> None:
         return orig_validate(self, args)
 
     def _invoke(self, *args, **kwargs):
-        if "thought" not in kwargs and _needs_thought(self):
+        if not kwargs.get("thought") and _needs_thought(self):
             kwargs["thought"] = ""
         return orig_invoke(self, *args, **kwargs)
 
     async def _ainvoke(self, *args, **kwargs):
-        if "thought" not in kwargs and _needs_thought(self):
+        if not kwargs.get("thought") and _needs_thought(self):
             kwargs["thought"] = ""
         return await orig_ainvoke(self, *args, **kwargs)
 
     Tool.validate_params = _validate
     Tool.invoke = _invoke
     Tool.ainvoke = _ainvoke
+
+
+def _safe_clamped_int(val: object, default: int, lo: int, hi: int) -> int:
+    try:
+        n = int(val) if val not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
+
+
+def _pick_browser(task: str, active_browser: str, browser_enum):
+    t_l = task.lower()
+    if re.search(r"\b(?:chrome|chromium)\b", t_l):
+        return browser_enum.CHROME
+    if re.search(r"\b(?:microsoft\s+|ms\s*)edge\b|\b(?:open|launch|use|in)\s+edge\b|\bedge\s+browser\b", t_l):
+        return browser_enum.EDGE
+    if re.search(r"\b(?:zen|firefox|waterfox|librewolf)\b", t_l):
+        return browser_enum.FIREFOX
+    ab_l = active_browser.lower()
+    if re.search(r"\b(?:chrome|chromium)\b", ab_l):
+        return browser_enum.CHROME
+    if re.search(r"\bedge\b", ab_l):
+        return browser_enum.EDGE
+    return browser_enum.FIREFOX  # Closest match for Zen (Firefox-based)
 
 
 def _main() -> None:
@@ -86,10 +111,11 @@ def _main() -> None:
 
         task = str(req.get("task", "")).strip()
         goal_file = str(req.get("goal_file") or "").strip()
-        active_browser = str(req.get("active_browser") or "").strip()
-        active_url = str(req.get("active_url") or "").strip()
+        active_browser = " ".join(str(req.get("active_browser") or "").split())[:160]
+        active_url = " ".join(str(req.get("active_url") or "").split())[:512]
         model = str(req.get("model") or DEFAULT_MODEL)
-        max_steps = int(req.get("max_steps") or 25)
+        max_steps = _safe_clamped_int(req.get("max_steps"), 25, 1, 100)
+        num_ctx = _safe_clamped_int(req.get("num_ctx"), 65536, 2048, 262144)
         use_vision = bool(req.get("use_vision", True))
         use_annotation = bool(req.get("use_annotation", True))
         mode = str(req.get("mode") or "flash")
@@ -137,7 +163,7 @@ def _main() -> None:
                 think=think_enabled,
                 options={
                     # Match Hermes/OLLAMA_CONTEXT_LENGTH=65536 so switching backends causes zero model reload
-                    "num_ctx": int(req.get("num_ctx") or 65536),
+                    "num_ctx": num_ctx,
                     "presence_penalty": 0.0,
                     "repeat_penalty": 1.05,
                 },
@@ -178,19 +204,13 @@ def _main() -> None:
             if active_browser:
                 instructions.insert(
                     0,
-                    f"The user's active browser window is ALREADY OPEN: {active_browser}. "
+                    f"If this task involves a web browser, the user's browser window is ALREADY OPEN: {active_browser}. "
                     "NEVER launch a second browser instance with app_tool(mode='launch')! "
-                    "ALWAYS use app_tool(mode='switch') to focus that existing window first, inspect existing tabs (e.g. Telegram Web / GitHub may already be open & logged in!), "
-                    "and press Ctrl+T inside that same window only if you need a new tab.",
+                    "Use app_tool(mode='switch') to focus that existing window first, inspect existing tabs (e.g. Telegram Web / GitHub may already be open & logged in!), "
+                    "and press Ctrl+T inside that same window only if you need a new tab. "
+                    "(If the user asked for a separate native app like Paint, Notepad, or Calculator, launch/switch to THAT app directly instead.)",
                 )
-            # Map preferred browser from goal text or active window
-            tl = (task + " " + active_browser).lower()
-            if "chrome" in tl:
-                browser = Browser.CHROME
-            elif "edge" in tl:
-                browser = Browser.EDGE
-            else:
-                browser = Browser.FIREFOX  # Closest match for Zen (Firefox-based)
+            browser = _pick_browser(task, active_browser, Browser)
 
             agent = Agent(
                 mode=mode,
@@ -207,7 +227,19 @@ def _main() -> None:
                 log_to_file=False,
                 event_subscriber=on_event,
             )
-            result = agent.invoke(task)
+            effective_task = task
+            ctx_notes = []
+            if active_browser:
+                ctx_notes.append(
+                    f"Already open browser window: {active_browser} — use app_tool(mode='switch') if browser needed; never launch a duplicate."
+                )
+            if active_url:
+                ctx_notes.append(
+                    f"EXACT active URL on screen right now: {active_url} — use this EXACT URL verbatim for 'this link'/'this repo'; NEVER invent or recall another URL."
+                )
+            if ctx_notes:
+                effective_task = f"{task}\n[" + " | ".join(ctx_notes) + "]"
+            result = agent.invoke(effective_task)
             _emit({
                 "type": "finished",
                 "ok": bool(result.is_done),

@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -149,7 +150,7 @@ PLACEHOLDER = "Control computer"
 # --- Zero-button auto-router: Web (Hermes Browser Connect) vs Desktop (windows-use) ---
 
 _URL_OR_DOMAIN_RE = re.compile(
-    r"(?:https?://|www\.|\b[a-z0-9-]+\.(?:com|org|net|io|dev|edu|gov|ai|co|app|in|uk)\b)",
+    r"(?:https?://|www\.|\blocalhost:\d+\b|\b127\.0\.0\.1(?::\d+)?\b|\b[a-z0-9-]+\.(?:com|org|net|io|dev|edu|gov|ai|co|app|in|uk|rs|sh|xyz|gg|me)\b)",
     re.IGNORECASE,
 )
 _SEARCH_WEB_RE = re.compile(
@@ -398,8 +399,8 @@ def classify_backend(
     has_chromium = bool(_CHROMIUM_BROWSER_RE.search(g))
     refs_screen = bool(_SCREEN_REF_RE.search(g))
 
-    # Window management ("minimize zen window", "resize firefox", "snap brave") always uses windows-use.
-    if has_gecko and _WINDOW_MGMT_RE.search(g) and not has_url and not has_search_web:
+    # Window management ("minimize zen window", "maximize brave", "resize firefox", "snap chrome") always uses windows-use.
+    if _WINDOW_MGMT_RE.search(g) and not has_url and not has_search_web:
         return "windows-use"
 
     # Explicit native desktop launch (e.g. "open zen and open notepad", "open vscode").
@@ -706,6 +707,7 @@ class SkybarApp:
         self._use_wu = self._wu_python.is_file() and self._wu_script.is_file()
         self._active_backend = ""
         self._stop_reason = ""
+        self._run_gen = 0
         self._live_log_fh = None
         self._live_log_lock = threading.Lock()
 
@@ -1223,6 +1225,9 @@ class SkybarApp:
         ]
         ollama_exe = next((p for p in candidates if p.is_file()), None)
         if ollama_exe is None:
+            on_path = shutil.which("ollama")
+            ollama_exe = Path(on_path) if on_path else None
+        if ollama_exe is None:
             return False
         env = os.environ.copy()
         env.setdefault("OLLAMA_HOST", "127.0.0.1:11434")
@@ -1283,10 +1288,11 @@ class SkybarApp:
                 except Exception:
                     pass
                 self._wu_stderr_fh = None
+            err_fh = None
             try:
                 self.sandbox_dir.mkdir(parents=True, exist_ok=True)
                 err_fh = open(self.sandbox_dir / "wu_stderr.log", "w", encoding="utf-8", errors="replace")
-                env = dict(__import__("os").environ)
+                env = os.environ.copy()
                 env["PYTHONUTF8"] = "1"
                 env["ANONYMIZED_TELEMETRY"] = "false"
                 env["WINDOWS_USE_TELEMETRY"] = "false"
@@ -1310,11 +1316,18 @@ class SkybarApp:
                 self._wu_proc = proc
                 return proc
             except Exception:
+                if err_fh is not None:
+                    try:
+                        err_fh.close()
+                    except Exception:
+                        pass
                 self._wu_proc = None
                 return None
 
-    def _kill_wu_worker(self) -> None:
+    def _kill_wu_worker(self, expected_proc: subprocess.Popen | None = None) -> None:
         with self._wu_lock:
+            if expected_proc is not None and self._wu_proc is not expected_proc:
+                return
             proc = self._wu_proc
             err_fh = self._wu_stderr_fh
             self._wu_proc = None
@@ -1322,29 +1335,37 @@ class SkybarApp:
             self._wu_ready.clear()
         if proc is not None and proc.poll() is None:
             try:
-                proc.terminate()
-                proc.wait(timeout=1.5)
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    timeout=5,
+                )
             except Exception:
                 try:
                     proc.kill()
                 except Exception:
                     pass
-        if err_fh is not None:
-            try:
-                err_fh.close()
-            except Exception:
-                pass
+        for stream in (getattr(proc, "stdin", None), getattr(proc, "stdout", None), err_fh):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:
+                    pass
 
-    def _write_goal_md(self, goal: str, backend: str, model: str, reasoning: str) -> Path:
+    def _write_goal_md(self, goal: str, backend: str, model: str, reasoning: str, active_url: str = "") -> Path:
         self.sandbox_dir.mkdir(parents=True, exist_ok=True)
         path = self.sandbox_dir / "GOAL.md"
         ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        url_line = f"- Active URL: {active_url}\n" if active_url else ""
         content = (
             f"# Active Goal\n{goal.strip()}\n\n"
             "## Run Context\n"
             f"- Started: {ts}\n"
             f"- Backend: {backend}\n"
-            f"- Model: {model} (reasoning: {reasoning})\n\n"
+            f"- Model: {model} (reasoning: {reasoning})\n"
+            f"{url_line}\n"
             "## Progress\n"
             "- [ ] Started — re-read this file after context compaction and record milestones below.\n"
         )
@@ -1457,7 +1478,7 @@ class SkybarApp:
             return (f"{s}\n", "think")
         return None
 
-    def _run_hermes_browser(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "") -> None:
+    def _run_hermes_browser(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "", run_gen: int = 0, reasoning: str | None = None) -> None:
         """Delegate web/browser automation to Hermes (Chromium CDP or Zen/Firefox WebDriver BiDi MCP)."""
         model = "qwen3.5-skybar:9b"
         t_start = time.perf_counter()
@@ -1465,7 +1486,7 @@ class SkybarApp:
         final_dot = ACCENT_GREEN
         filter_state = {"in_answer": False, "skip_query": False}
         steps = 0
-        reasoning = self.reasoning_level
+        reasoning = reasoning if reasoning is not None else self.reasoning_level
         ab_key = active_browser_info[0] if active_browser_info else None
         ab_hint = f"{_BROWSER_LABELS.get(ab_key, ab_key)} — {active_browser_info[1][:100]}" if active_browser_info else ""
         browser_engine = classify_browser_engine(goal, active_browser=ab_key)
@@ -1475,6 +1496,9 @@ class SkybarApp:
             "both": "hermes-dual-browser",
         }[browser_engine]
         try:
+            if self.cancel_event.is_set() or run_gen != self._run_gen:
+                final_status, final_dot = "Stopped", "#C08080"
+                return
             self.ui_queue.put(("status", "Working…", FG_MUTED, f"{reasoning} · 0s" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
                 self._append_live_file(f"=== RUN [{route_label}] {model} reasoning={reasoning} screen={ab_hint or 'none'} url={active_url or 'none'} :: {goal} ===")
@@ -1486,6 +1510,8 @@ class SkybarApp:
 
             def on_line(line: str) -> None:
                 nonlocal steps
+                if run_gen != self._run_gen:
+                    return
                 self._append_live_file(line)
                 parsed = self._filter_hermes_line(line, filter_state, verbose=DEBUG_LOGS)
                 if parsed is not None:
@@ -1522,30 +1548,36 @@ class SkybarApp:
                 final_status, final_dot = "Failed", ACCENT_RED
                 if DEBUG_LOGS:
                     self.ui_queue.put(("log", f"[exit] rc={rc} after {total_s:.1f}s\n", "err"))
-            self._append_live_file(f"=== END [{route_label}] rc={rc} total={total_s:.2f}s steps={steps} ===")
+            if run_gen == self._run_gen:
+                self._append_live_file(f"=== END [{route_label}] rc={rc} total={total_s:.2f}s steps={steps} ===")
             self.audit.write({
                 "engine": route_label, "model": model, "browser": ab_key or browser_engine,
                 "rc": rc, "total_s": round(total_s, 2), "steps": steps, "goal": goal,
             })
         except Exception as exc:
-            self.ui_queue.put(("log", f"{exc}\n", "err"))
-            self._append_live_file(f"EXCEPTION: {exc}")
+            if run_gen == self._run_gen:
+                self.ui_queue.put(("log", f"{exc}\n", "err"))
+                self._append_live_file(f"EXCEPTION: {exc}")
             final_status, final_dot = "Error", ACCENT_RED
         finally:
-            self._close_live_file()
-            self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
-            self.ui_queue.put(("finished", final_status, final_dot))
+            if run_gen == self._run_gen:
+                self._close_live_file()
+                self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
+            self.ui_queue.put(("finished", final_status, final_dot, run_gen))
 
-    def _run_windows_use(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "") -> None:
+    def _run_windows_use(self, goal: str, active_browser_info: tuple[str, str, int] | None = None, active_url: str = "", run_gen: int = 0, reasoning: str | None = None) -> None:
         """Delegate native Windows desktop tasks to windows-use 0.8.1 (UIA + Set-of-Mark + LoopGuard)."""
         final_status = "Done"
         final_dot = ACCENT_GREEN
         model = "qwen3.5-skybar:9b"
         t_start = time.perf_counter()
-        reasoning = self.reasoning_level
+        reasoning = reasoning if reasoning is not None else self.reasoning_level
         ab_key = active_browser_info[0] if active_browser_info else None
         ab_hint = f"{_BROWSER_LABELS.get(ab_key, ab_key)} — {active_browser_info[1][:100]}" if active_browser_info else ""
         try:
+            if self.cancel_event.is_set() or run_gen != self._run_gen:
+                final_status, final_dot = "Stopped", "#C08080"
+                return
             starting_fresh = not self._wu_ready.is_set()
             self.ui_queue.put(("status", "Starting desktop agent…" if starting_fresh else "Working…", FG_MUTED, f"desktop · {reasoning}" if DEBUG_LOGS else ""))
             if DEBUG_LOGS:
@@ -1576,20 +1608,39 @@ class SkybarApp:
                 "active_browser": ab_hint,
                 "active_url": active_url,
             }
-            proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
-            proc.stdin.flush()
+            payload = json.dumps(req, ensure_ascii=False) + "\n"
+            try:
+                proc.stdin.write(payload)
+                proc.stdin.flush()
+            except (BrokenPipeError, ValueError, OSError):
+                if self.cancel_event.is_set() or run_gen != self._run_gen:
+                    final_status, final_dot = "Stopped", "#C08080"
+                    return
+                # Restart dead warm worker once automatically
+                self._kill_wu_worker(expected_proc=proc)
+                proc = self._ensure_wu_worker()
+                if proc is None or proc.stdin is None or proc.stdout is None:
+                    raise RuntimeError("Could not restart desktop agent (.venv-wu).")
+                proc.stdin.write(payload)
+                proc.stdin.flush()
 
             step_t = time.perf_counter()
             while True:
-                if self.cancel_event.is_set():
-                    self._kill_wu_worker()
+                if self.cancel_event.is_set() or run_gen != self._run_gen:
+                    self._kill_wu_worker(expected_proc=proc)
                     final_status, final_dot = "Stopped", "#C08080"
-                    if DEBUG_LOGS:
+                    if DEBUG_LOGS and run_gen == self._run_gen:
                         self.ui_queue.put(("log", f"[stopped] after {time.perf_counter()-t_start:.1f}s\n", "dim"))
                     break
-                line = proc.stdout.readline()
+                try:
+                    line = proc.stdout.readline()
+                except (ValueError, OSError):
+                    if self.cancel_event.is_set() or run_gen != self._run_gen:
+                        final_status, final_dot = "Stopped", "#C08080"
+                        break
+                    raise
                 if not line:
-                    if self.cancel_event.is_set():
+                    if self.cancel_event.is_set() or run_gen != self._run_gen:
                         final_status, final_dot = "Stopped", "#C08080"
                     else:
                         final_status, final_dot = "Failed", ACCENT_RED
@@ -1675,13 +1726,15 @@ class SkybarApp:
                     })
                     break
         except Exception as exc:
-            self.ui_queue.put(("log", f"{exc}\n", "err"))
-            self._append_live_file(f"EXCEPTION: {exc}")
+            if run_gen == self._run_gen:
+                self.ui_queue.put(("log", f"{exc}\n", "err"))
+                self._append_live_file(f"EXCEPTION: {exc}")
             final_status, final_dot = "Error", ACCENT_RED
         finally:
-            self._close_live_file()
-            self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
-            self.ui_queue.put(("finished", final_status, final_dot))
+            if run_gen == self._run_gen:
+                self._close_live_file()
+                self._finish_goal_md(f"{final_status} ({time.perf_counter()-t_start:.1f}s)")
+            self.ui_queue.put(("finished", final_status, final_dot, run_gen))
 
     def _drain_queue(self) -> None:
         try:
@@ -1718,7 +1771,9 @@ class SkybarApp:
                     self.confirm_bar.pack_forget()
                     self.cursor_overlay.hide()
                 elif kind == "finished":
-                    self._finish_ui(item[1], item[2])
+                    ev_gen = item[3] if len(item) > 3 else self._run_gen
+                    if ev_gen == self._run_gen:
+                        self._finish_ui(item[1], item[2])
         except queue.Empty:
             pass
         self.root.after(35, self._drain_queue)
@@ -1726,9 +1781,11 @@ class SkybarApp:
     def _stop_active_backend(self) -> None:
         backend = self._active_backend
         if backend == "hermes":
-            threading.Thread(target=self.hermes.stop, daemon=True).start()
+            proc = self.hermes._proc
+            threading.Thread(target=self.hermes.stop, args=(proc,), daemon=True).start()
         elif backend == "windows-use":
-            threading.Thread(target=self._kill_wu_worker, daemon=True).start()
+            proc = self._wu_proc
+            threading.Thread(target=self._kill_wu_worker, args=(proc,), daemon=True).start()
 
     def _start_failsafe_watcher(self) -> None:
         def watch() -> None:
@@ -1740,28 +1797,64 @@ class SkybarApp:
                     continue
                 if is_escape_pressed():
                     corner_ticks = 0
-                    self._stop_reason = "Esc key"
-                    self.cancel_event.set()
-                    self.confirm_choice = "stop"
-                    self.confirm_event.set()
-                    self._stop_active_backend()
+                    self._emergency_stop("Esc key")
                 else:
                     cx, cy = get_cursor_pos()
                     if is_corner_failsafe(cx, cy):
                         corner_ticks += 1
                         if corner_ticks >= CORNER_FAILSAFE_TICKS:
                             corner_ticks = 0
-                            self._stop_reason = "top-left (0,0) failsafe"
-                            self.cancel_event.set()
-                            self.confirm_choice = "stop"
-                            self.confirm_event.set()
-                            self._stop_active_backend()
+                            self._emergency_stop("top-left (0,0) failsafe")
                     else:
                         corner_ticks = 0
 
         threading.Thread(target=watch, daemon=True).start()
 
     # --- Run / stop ---
+
+    def _dispatch_run(self, goal: str, run_gen: int, excl: set[int], reasoning: str | None = None) -> None:
+        """Detect active browser, live URL, and route off the Tk UI thread so submit is instant."""
+        reasoning = reasoning if reasoning is not None else self.reasoning_level
+        try:
+            ab_info = detect_active_browser(exclude_hwnds=excl)
+            active_url = uia_bridge.read_browser_url_uia(ab_info[2]) if (ab_info and ab_info[2]) else ""
+            ab_key = ab_info[0] if ab_info else None
+            g_running_key, g_has_marionette = gecko_process_state(ab_key if ab_key in _GECKO_KEYS else None)
+            gecko_running = bool(g_running_key)
+            gecko_bidi_live = bool(g_running_key and g_has_marionette)
+            if ab_info is None and g_running_key:
+                ab_info = (g_running_key, "already open window", 0)
+                ab_key = g_running_key
+            if self.cancel_event.is_set() or run_gen != self._run_gen:
+                self.ui_queue.put(("finished", "Stopped", "#C08080", run_gen))
+                return
+            backend = classify_backend(
+                goal,
+                has_hermes=self._use_hermes_browser,
+                has_wu=self._use_wu,
+                active_browser=ab_key,
+                gecko_bidi_live=gecko_bidi_live,
+                gecko_running=gecko_running,
+            )
+            self._active_backend = backend
+            self._write_goal_md(goal, backend, "qwen3.5-skybar:9b", reasoning, active_url=active_url)
+            if not ollama_client.is_ollama_alive():
+                self.ui_queue.put(("status", "Starting local Ollama…", FG_MUTED, ""))
+                self._ensure_ollama_running()
+            if self.cancel_event.is_set() or run_gen != self._run_gen:
+                self.ui_queue.put(("finished", "Stopped", "#C08080", run_gen))
+                return
+        except Exception as exc:
+            if run_gen == self._run_gen:
+                self.ui_queue.put(("log", f"{exc}\n", "err"))
+            self.ui_queue.put(("finished", "Error", ACCENT_RED, run_gen))
+            return
+        if backend == "hermes":
+            self._run_hermes_browser(goal, ab_info, active_url, run_gen, reasoning=reasoning)
+        elif backend == "windows-use":
+            self._run_windows_use(goal, ab_info, active_url, run_gen, reasoning=reasoning)
+        else:
+            self._run_driver_loop(goal, run_gen)
 
     def _on_action_btn(self) -> None:
         if self.running:
@@ -1772,6 +1865,9 @@ class SkybarApp:
             self.prompt_entry.focus_set()
             return
 
+        self._run_gen += 1
+        run_gen = self._run_gen
+        reasoning = self.reasoning_level
         self.running = True
         self._stop_reason = ""
         self.cancel_event.clear()
@@ -1784,32 +1880,7 @@ class SkybarApp:
         self._set_status("Working…", FG_MUTED, "")
 
         excl = {self._hwnd, self._pop_hwnd, getattr(self.cursor_overlay, "_hwnd", 0)}
-        ab_info = detect_active_browser(exclude_hwnds=excl)
-        active_url = uia_bridge.read_browser_url_uia(ab_info[2]) if (ab_info and ab_info[2]) else ""
-        ab_key = ab_info[0] if ab_info else None
-        g_running_key, g_has_marionette = gecko_process_state(ab_key if ab_key in _GECKO_KEYS else None)
-        gecko_running = bool(g_running_key)
-        gecko_bidi_live = bool(g_running_key and g_has_marionette)
-        # If Zen/Firefox is running behind another window (no visible browser on top), keep it as screen context
-        if ab_info is None and g_running_key:
-            ab_info = (g_running_key, "already open window", 0)
-            ab_key = g_running_key
-        backend = classify_backend(
-            goal,
-            has_hermes=self._use_hermes_browser,
-            has_wu=self._use_wu,
-            active_browser=ab_key,
-            gecko_bidi_live=gecko_bidi_live,
-            gecko_running=gecko_running,
-        )
-        self._active_backend = backend
-        self._write_goal_md(goal, backend, "qwen3.5-skybar:9b", self.reasoning_level)
-        if backend == "hermes":
-            threading.Thread(target=self._run_hermes_browser, args=(goal, ab_info, active_url), daemon=True).start()
-        elif backend == "windows-use":
-            threading.Thread(target=self._run_windows_use, args=(goal, ab_info, active_url), daemon=True).start()
-        else:
-            threading.Thread(target=self._run_driver_loop, args=(goal,), daemon=True).start()
+        threading.Thread(target=self._dispatch_run, args=(goal, run_gen, excl, reasoning), daemon=True).start()
 
     def _resolve_confirm(self, choice: str) -> None:
         self.confirm_choice = choice
@@ -1827,6 +1898,7 @@ class SkybarApp:
     def _finish_ui(self, status_text: str, dot_color: str) -> None:
         self.running = False
         self._active_backend = ""
+        self._stop_reason = ""
         self.confirm_bar.pack_forget()
         self.cursor_overlay.hide()
         self._active_rim = False
@@ -1853,7 +1925,7 @@ class SkybarApp:
 
     # --- Autonomous DRIVER screen loop (Balanced sweet spot) ---
 
-    def _run_driver_loop(self, goal: str) -> None:
+    def _run_driver_loop(self, goal: str, run_gen: int = 0) -> None:
         model = self.model
         if model not in self._thinking_cache:
             self._thinking_cache[model] = ollama_client.model_supports_thinking(model)
@@ -1884,7 +1956,7 @@ class SkybarApp:
                 "decision": "auto", "result": launch_msg,
             })
             if not has_followup and launch_msg.startswith("Launched "):
-                self.ui_queue.put(("finished", "Done", ACCENT_GREEN))
+                self.ui_queue.put(("finished", "Done", ACCENT_GREEN, run_gen))
                 return
             history.append(f"Step 0: {launch_msg} (verify on current screenshot)")
 
@@ -2156,7 +2228,7 @@ class SkybarApp:
             self.ui_queue.put(("log", f"{exc}\n", "err"))
             final_status, final_dot = "Error", ACCENT_RED
         finally:
-            self.ui_queue.put(("finished", final_status, final_dot))
+            self.ui_queue.put(("finished", final_status, final_dot, run_gen))
 
     def run(self) -> None:
         self.root.mainloop()
