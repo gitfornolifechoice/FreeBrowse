@@ -20,6 +20,7 @@ GOAL.md
 # Build artifacts & compiled executables (upload HermesSkybar.exe as a GitHub Release asset)
 build/
 dist/
+dist_package/
 *.spec
 HermesSkybar.exe
 

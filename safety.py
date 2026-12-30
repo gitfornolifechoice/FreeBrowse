@@ -22,7 +22,7 @@ MODE_DRIVER = "DRIVER"
 
 DEFAULT_MAX_STEPS = 30
 DRIVER_COUNTDOWN_SECONDS = 0.35
-CONFIRM_RISKY_ACTIONS = False  # Disabled for test-bench runs; set True to re-enable "Press Tab to Confirm"
+CONFIRM_RISKY_ACTIONS = True   # Explicit Allow/Deny confirmation gate for risky hotkeys, long pastes, and messaging sends
 
 # Hotkeys that always pause for explicit confirmation even in DRIVER mode.
 RISKY_HOTKEYS = {

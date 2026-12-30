@@ -135,10 +135,11 @@ LIVE_LOG_MAX_BYTES = 2 * 1024 * 1024  # 2 MB cap (rotates to skybar_live.log.old
 MAX_LOG_LINES = 500                   # Cap Tk Text memory on long runs
 BG_CACHE_MAX = 48                     # Bounded LRU for SDF pill background PhotoImages
 CORNER_FAILSAFE_TICKS = 7             # 7 * 50ms = 0.35s hold prevents accidental tab-#1 stops
+APPROVAL_TIMEOUT_SECONDS = 60.0       # Unanswered risky-action prompt auto-denies (fail-closed)
 
 POPOVER_GAP = 10
 POPOVER_W = 540 if DEBUG_LOGS else 420
-POPOVER_H = 300 if DEBUG_LOGS else 220
+POPOVER_H = 380 if DEBUG_LOGS else 300
 POPOVER_RADIUS = 18
 
 PROMPT_FONT = ("Segoe UI Variable Text", 9)
@@ -203,8 +204,8 @@ _EXPLICIT_BROWSER_OPEN_RE = re.compile(
 )
 _SCREEN_REF_RE = re.compile(
     r"\b(?:current\s+browser|this\s+browser|my\s+browser|active\s+browser|same\s+browser|"
-    r"current\s+tab|this\s+tab|active\s+tab|open\s+tab|"
-    r"on\s+(?:my|the)\s+screen|on\s+screen|as\s+seen\s+on|already\s+open|"
+    r"current\s+tab|this\s+tab|active\s+tab|open\s+tab|same\s+tab|no\s+new\s+tab|don'?t\s+open\s+(?:a\s+)?new\s+tab|"
+    r"on\s+(?:my|your|ur|the)\s+screen|on\s+screen|visible\s+screen|as\s+seen\s+on|already\s+open|"
     r"in\s+my\s+zen|open\s+in\s+zen|in\s+my\s+firefox|open\s+in\s+firefox)\b",
     re.IGNORECASE,
 )
@@ -303,8 +304,33 @@ _ISOLATED_GECKO_RE = re.compile(
 )
 
 
+def _is_isolated_mcp_gecko_cmd(cmd: str) -> bool:
+    cl = (cmd or "").lower()
+    return (".firefox-mcp" in cl) or ("firefox_mcp_profile" in cl) or ("-no-remote" in cl and "--marionette" in cl)
+
+
+def _parse_gecko_proc_lines(lines: list[str], browser_key: str | None = None) -> tuple[str | None, bool]:
+    """Return (running_gecko_key, has_marionette) for the user's REAL Gecko browser.
+
+    Ignores isolated @mozilla/firefox-mcp (--autoProfile / .firefox-mcp / -no-remote) windows
+    so an orphaned MCP window never tricks classify_backend into spawning another blank profile.
+    """
+    allowed = {browser_key} if (browser_key in _GECKO_KEYS) else _GECKO_KEYS
+    for line in lines:
+        if "|" not in line:
+            continue
+        name, cmd = line.split("|", 1)
+        key = name.strip().lower().removesuffix(".exe")
+        if key not in allowed:
+            continue
+        if _is_isolated_mcp_gecko_cmd(cmd):
+            continue
+        return key, ("--marionette" in cmd.lower())
+    return None, False
+
+
 def gecko_process_state(browser_key: str | None = None) -> tuple[str | None, bool]:
-    """Return (running_gecko_key, has_marionette) in one fast read-only CIM query."""
+    """Return (running_gecko_key, has_marionette) for the user's real Gecko browser."""
     keys = [browser_key] if (browser_key in _GECKO_KEYS) else ["zen", "firefox", "librewolf", "waterfox"]
     flt = " OR ".join(f"Name='{k}.exe'" for k in keys)
     try:
@@ -320,13 +346,7 @@ def gecko_process_state(browser_key: str | None = None) -> tuple[str | None, boo
             timeout=3,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        for line in out.splitlines():
-            if "|" not in line:
-                continue
-            name, cmd = line.split("|", 1)
-            key = name.strip().lower().removesuffix(".exe")
-            if key in _GECKO_KEYS:
-                return key, ("--marionette" in cmd.lower())
+        return _parse_gecko_proc_lines(out.splitlines(), browser_key=browser_key)
     except Exception:
         pass
     return None, False
@@ -417,17 +437,23 @@ def classify_backend(
         return "windows-use"
 
     # NEVER spawn a duplicate blank --autoProfile Zen/Firefox window when the user's real
-    # Zen/Firefox window is already open without --marionette! Route straight to windows-use
-    # so it switches into the EXISTING logged-in window (reuse tab or Ctrl+T inside it).
+    # Zen/Firefox window is already open without --marionette, OR when the user explicitly
+    # refers to what is on their screen / current tab! Route straight to windows-use so it
+    # stays inside the EXISTING logged-in window instead of opening a blank MCP profile.
     screen_is_gecko = bool(active_browser and active_browser in _GECKO_KEYS)
     wants_isolated = bool(_ISOLATED_GECKO_RE.search(g))
     if (
         not has_chromium
         and not wants_isolated
-        and not gecko_bidi_live
         and (
-            (screen_is_gecko and (has_web or has_url or has_search_web or has_msg or refs_screen or not has_desktop_app))
-            or (has_gecko and (gecko_running or refs_screen))
+            (refs_screen and (screen_is_gecko or has_gecko or gecko_running))
+            or (
+                not gecko_bidi_live
+                and (
+                    (screen_is_gecko and (has_web or has_url or has_search_web or has_msg or refs_screen or not has_desktop_app))
+                    or (has_gecko and (gecko_running or refs_screen))
+                )
+            )
         )
     ):
         return "windows-use"
@@ -476,6 +502,11 @@ def _format_wu_tool_call(tool: str, params: dict) -> str:
     """Turn raw windows-use tool calls into clean, compact popover bullets."""
     p = params or {}
     t = tool.lower()
+    if t == "open_url":
+        u = str(p.get("url", "")).strip()
+        if len(u) > 36:
+            u = u[:33] + "..."
+        return f"Open {u}" if u else "Open URL"
     if t == "done_tool":
         return ""
     if t == "app_tool":
@@ -673,6 +704,7 @@ class SkybarApp:
         self._vel_w = 0.0
         self._vel_h = 0.0
         self._anim_after_id: str | None = None
+        self._drain_after_id: str | None = None
         self._anim_last_t = 0.0
         self.pos_x = max(0, self.center_x - self.pill_w // 2)
         self.pos_y = 22
@@ -685,7 +717,16 @@ class SkybarApp:
         self.confirm_event = threading.Event()
         self.hide_ack_event = threading.Event()
         self.overlay_ack_event = threading.Event()
-        self.confirm_choice = "stop"
+        self.confirm_choice = "deny"
+        self.approval_timeout_s = APPROVAL_TIMEOUT_SECONDS
+        self._approval_lock = threading.Lock()
+        self._approval_seq = 0
+        self._approval_active_id = 0
+        self._approval_event = threading.Event()
+        self._approval_choice = "deny"
+        self._approval_prompt_shown = False
+        self._current_step_text = "Ready"
+        self._final_answer_text = ""
         self.ui_queue: queue.Queue = queue.Queue()
         self._thinking_cache: dict[str, bool] = {}
         self._prefs_path = self.sandbox_dir / "skybar_prefs.json"
@@ -1051,6 +1092,9 @@ class SkybarApp:
         self.pop.attributes("-alpha", 0.86)
         self.pop.configure(bg=TRANSPARENT_KEY)
         self.pop.withdraw()
+        self.pop.protocol("WM_DELETE_WINDOW", self._hide_popover)
+        self.pop.bind("<Destroy>", self._on_popover_destroy)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._pop_hwnd = 0
 
         # Anti-aliased SDF rounded dark-glass card (matches the floating stadium pill!)
@@ -1066,8 +1110,8 @@ class SkybarApp:
         inner = tk.Frame(pop_canvas, bg=GLASS_BUBBLE, bd=0)
         pop_canvas.create_window(14, 12, anchor="nw", window=inner, width=POPOVER_W - 28, height=POPOVER_H - 24)
 
-        hdr = tk.Frame(inner, bg=GLASS_BUBBLE, height=24)
-        hdr.pack(fill="x", padx=2, pady=(0, 6))
+        hdr = tk.Frame(inner, bg=GLASS_BUBBLE, height=26)
+        hdr.pack(fill="x", padx=2, pady=(0, 4))
         hdr.pack_propagate(False)
 
         self.status_dot = tk.Canvas(hdr, width=8, height=8, bg=GLASS_BUBBLE, highlightthickness=0)
@@ -1086,14 +1130,37 @@ class SkybarApp:
         )
         self.meta_lbl.pack(side="left", padx=(0, 8))
 
+        self.stop_btn = tk.Button(
+            hdr, text="Stop", fg="#FFFFFF", bg=ACCENT_STOP,
+            activebackground=ACCENT_STOP_HOVER, activeforeground="#FFFFFF",
+            relief="flat", bd=0, highlightthickness=0,
+            font=(UI_FONT, 8, "bold"), padx=9, pady=1, cursor="hand2",
+            command=lambda: self._emergency_stop("Stopped"),
+        )
+        self._stop_btn_visible = False
+
         pop_x = tk.Label(
             hdr, text="×", fg=FG_MUTED, bg=GLASS_BUBBLE,
-            font=(UI_FONT, 11), cursor="hand2", padx=2,
+            font=(UI_FONT, 11), cursor="hand2", padx=4,
         )
         pop_x.pack(side="right")
         pop_x.bind("<Button-1>", lambda _e: self._hide_popover())
         pop_x.bind("<Enter>", lambda _e: pop_x.configure(fg=FG))
         pop_x.bind("<Leave>", lambda _e: pop_x.configure(fg=FG_MUTED))
+
+        # Dedicated Current Step strip (always distinct from status badge & log stream)
+        self.step_frame = tk.Frame(inner, bg="#202020", height=24)
+        self.step_frame.pack(fill="x", padx=2, pady=(0, 6))
+        self.step_frame.pack_propagate(False)
+        tk.Label(
+            self.step_frame, text="STEP", fg=ACCENT_CYAN, bg="#202020",
+            font=(UI_FONT, 7, "bold"), padx=6,
+        ).pack(side="left")
+        self.step_lbl = tk.Label(
+            self.step_frame, text="Ready", fg=FG_SOFT, bg="#202020",
+            font=(UI_FONT, 8), anchor="w",
+        )
+        self.step_lbl.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
         self.log_text = tk.Text(
             inner, bg=GLASS_BUBBLE, fg=FG, relief="flat", bd=0,
@@ -1108,25 +1175,44 @@ class SkybarApp:
         self.log_text.tag_configure("err", foreground="#F29B9B")
         self.log_text.tag_configure("dim", foreground=FG_MUTED, font=(UI_FONT, 8))
 
-        # Shown ONLY for hard safety-invariant pauses (risky hotkeys / messaging sends)
-        self.confirm_bar = tk.Frame(inner, bg=GLASS_BUBBLE, height=36)
+        # Dedicated Final Answer card (packed only when a final answer is produced)
+        self.answer_frame = tk.Frame(inner, bg="#1B2A22", bd=0, highlightthickness=1, highlightbackground="#2E6F52")
+        self._answer_visible = False
+        tk.Label(
+            self.answer_frame, text="FINAL ANSWER", fg=ACCENT_GREEN, bg="#1B2A22",
+            font=(UI_FONT, 7, "bold"), anchor="w", padx=8, pady=2,
+        ).pack(fill="x")
+        self.answer_text = tk.Text(
+            self.answer_frame, bg="#1B2A22", fg="#FFFFFF", relief="flat", bd=0,
+            wrap="word", font=(UI_FONT, 9), height=3, state="disabled",
+            highlightthickness=0, padx=8, pady=2,
+        )
+        self.answer_text.pack(fill="x", expand=False, pady=(0, 4))
+
+        # Shown ONLY for risky-action approval prompts: explicit Allow / Deny (closed/unanswered = Deny)
+        self.confirm_bar = tk.Frame(inner, bg="#2A2318", height=48, highlightthickness=1, highlightbackground="#8A6418")
         self.confirm_bar.pack_propagate(False)
         self.confirm_lbl = tk.Label(
-            self.confirm_bar, text="", fg=ACCENT_AMBER, bg=GLASS_BUBBLE,
-            font=(UI_FONT, 8), anchor="w", justify="left", wraplength=255, padx=2,
+            self.confirm_bar, text="", fg=ACCENT_AMBER, bg="#2A2318",
+            font=(UI_FONT, 8), anchor="w", justify="left", wraplength=340, padx=8,
         )
         self.confirm_lbl.pack(side="left", fill="x", expand=True)
-        for text, choice, fg_c in (
-            ("Tab", "approve", ACCENT_GREEN),
-            ("Skip", "skip", FG_SOFT),
-            ("Stop", "stop", ACCENT_RED),
-        ):
-            lbl = tk.Label(
-                self.confirm_bar, text=text, fg=fg_c, bg=GLASS_BTN_BG,
-                font=(UI_FONT, 8), padx=9, pady=3, cursor="hand2",
-            )
-            lbl.pack(side="left", padx=(0, 6))
-            lbl.bind("<Button-1>", lambda _e, c=choice: self._resolve_confirm(c))
+        self.allow_btn = tk.Button(
+            self.confirm_bar, text="Allow", fg="#0E1D15", bg=ACCENT_GREEN,
+            activebackground="#4AE3AA", activeforeground="#0E1D15",
+            relief="flat", bd=0, highlightthickness=0,
+            font=(UI_FONT, 8, "bold"), padx=12, pady=4, cursor="hand2",
+            command=self._on_allow_clicked,
+        )
+        self.allow_btn.pack(side="left", padx=(0, 6))
+        self.deny_btn = tk.Button(
+            self.confirm_bar, text="Deny", fg="#FFFFFF", bg=ACCENT_STOP,
+            activebackground=ACCENT_STOP_HOVER, activeforeground="#FFFFFF",
+            relief="flat", bd=0, highlightthickness=0,
+            font=(UI_FONT, 8, "bold"), padx=12, pady=4, cursor="hand2",
+            command=self._on_deny_clicked,
+        )
+        self.deny_btn.pack(side="left", padx=(0, 8))
 
     def _apply_pill_geometry(self) -> None:
         self.root.geometry(f"{self.pill_w}x{self.pill_h}+{self.pos_x}+{self.pos_y}")
@@ -1146,11 +1232,20 @@ class SkybarApp:
             set_tool_window(self._pop_hwnd)
             exclude_from_capture(self._pop_hwnd)
 
+    def _on_popover_destroy(self, event) -> None:
+        if event.widget is self.pop:
+            self._deny_pending_approval("prompt closed")
+
     def _hide_popover(self) -> None:
+        # Closing the popover while a risky-action prompt is open always means Deny.
+        if self._deny_pending_approval("prompt closed"):
+            self._hide_confirm_bar()
+            if self.running:
+                return
         if self.running:
             return
         self.popover_visible = False
-        self.confirm_bar.pack_forget()
+        self._hide_confirm_bar()
         self.pop.withdraw()
 
     def _get_overlay_rect(self) -> tuple[int, int, int, int]:
@@ -1194,6 +1289,149 @@ class SkybarApp:
         self.status_dot.itemconfig(self._dot_id, fill=dot_color)
         if meta is not None:
             self.meta_lbl.configure(text=meta)
+
+    def _set_step(self, text: str) -> None:
+        clean = " ".join(str(text or "").split())
+        if len(clean) > 78:
+            clean = clean[:75] + "..."
+        self._current_step_text = clean or "Ready"
+        self.step_lbl.configure(text=self._current_step_text)
+
+    def _set_final_answer(self, text: str) -> None:
+        clean = str(text or "").strip()
+        self._final_answer_text = clean
+        self.answer_text.configure(state="normal")
+        self.answer_text.delete("1.0", "end")
+        if clean:
+            self.answer_text.insert("1.0", clean)
+            self.answer_text.see("1.0")
+            if not self._answer_visible:
+                self.answer_frame.pack(fill="x", side="bottom", padx=2, pady=(4, 4), before=self.log_text)
+                self._answer_visible = True
+        else:
+            if self._answer_visible:
+                self.answer_frame.pack_forget()
+                self._answer_visible = False
+        self.answer_text.configure(state="disabled")
+
+    def _set_stop_btn_visible(self, visible: bool) -> None:
+        if visible and not self._stop_btn_visible:
+            # Place Stop right before the close × button in the header
+            self.stop_btn.pack(side="right", padx=(0, 6))
+            self._stop_btn_visible = True
+        elif not visible and self._stop_btn_visible:
+            self.stop_btn.pack_forget()
+            self._stop_btn_visible = False
+
+    def _show_confirm_bar(self, prompt_text: str) -> None:
+        self.confirm_lbl.configure(text=prompt_text)
+        if not self._approval_prompt_shown:
+            self.confirm_bar.pack(fill="x", side="bottom", padx=2, pady=(4, 2), before=self.log_text)
+            self._approval_prompt_shown = True
+
+    def _hide_confirm_bar(self) -> None:
+        if self._approval_prompt_shown:
+            self.confirm_bar.pack_forget()
+            self._approval_prompt_shown = False
+        self.cursor_overlay.hide()
+
+    def _on_allow_clicked(self) -> None:
+        with self._approval_lock:
+            rid = self._approval_active_id
+        if rid:
+            self._resolve_approval("once", req_id=rid)
+
+    def _on_deny_clicked(self) -> None:
+        with self._approval_lock:
+            rid = self._approval_active_id
+        if rid:
+            self._resolve_approval("deny", req_id=rid)
+
+    def _resolve_approval(self, choice: str, req_id: int | None = None) -> bool:
+        norm = "once" if str(choice or "").strip().lower() in ("once", "allow", "allow_once", "yes", "approve") else "deny"
+        with self._approval_lock:
+            if not self._approval_active_id:
+                return False
+            if req_id is not None and req_id != self._approval_active_id:
+                return False
+            self._approval_choice = norm
+            self.confirm_choice = "approve" if norm == "once" else "deny"
+            self._approval_event.set()
+            self.confirm_event.set()
+        return True
+
+    def _deny_pending_approval(self, reason: str = "closed") -> bool:
+        with self._approval_lock:
+            if not self._approval_active_id:
+                return False
+            self._approval_choice = "deny"
+            self.confirm_choice = "deny"
+            self._approval_event.set()
+            self.confirm_event.set()
+        self.ui_queue.put(("log", f"[approval] denied ({reason})\n", "dim"))
+        return True
+
+    def _request_approval(self, payload: dict, run_gen: int) -> str:
+        """Fail-closed Allow/Deny gate for risky actions.
+
+        Returns 'once' ONLY if the user explicitly clicks Allow for the active request.
+        Closed popover, Stop, Esc, exception, stale run, or timeout ALWAYS returns 'deny'.
+        """
+        if self.cancel_event.is_set() or run_gen != self._run_gen:
+            return "deny"
+        desc = str(payload.get("description") or payload.get("question") or payload.get("reason") or "Risky action").strip()
+        cmd = str(payload.get("command") or "").strip()
+        short = " ".join(desc.split())[:72]
+        prompt_text = f"Risky action: {short}"
+        if cmd:
+            prompt_text += f"\n{' '.join(cmd.split())[:90]}"
+
+        with self._approval_lock:
+            self._approval_seq += 1
+            req_id = self._approval_seq
+            self._approval_active_id = req_id
+            self._approval_choice = "deny"
+            self.confirm_choice = "deny"
+            self._approval_event.clear()
+            self.confirm_event.clear()
+
+        self.ui_queue.put(("status", "Approval required", ACCENT_AMBER, "Allow / Deny"))
+        self.ui_queue.put(("step", f"Waiting for approval: {short}"))
+        self.ui_queue.put(("show_approval", prompt_text, req_id))
+
+        timeout_s = max(0.05, float(self.approval_timeout_s))
+        deadline = time.monotonic() + timeout_s
+        timed_out = False
+        try:
+            while not self._approval_event.wait(0.05):
+                if self.cancel_event.is_set() or run_gen != self._run_gen:
+                    break
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    break
+        except Exception:
+            pass
+
+        with self._approval_lock:
+            answered = self._approval_event.is_set()
+            raw_choice = self._approval_choice
+            if self._approval_active_id == req_id:
+                self._approval_active_id = 0
+            self._approval_choice = "deny"
+            self.confirm_choice = "deny"
+
+        decision = "deny"
+        if answered and not timed_out and not self.cancel_event.is_set() and run_gen == self._run_gen and raw_choice == "once":
+            decision = "once"
+
+        self.ui_queue.put(("hide_approval", req_id))
+        if timed_out:
+            self.ui_queue.put(("log", "[approval] denied (timed out — no answer)\n", "dim"))
+        elif decision == "once":
+            self.ui_queue.put(("log", f"[approval] allowed: {short}\n", "ok"))
+        elif self.cancel_event.is_set():
+            self.ui_queue.put(("log", "[approval] denied (cancelled)\n", "dim"))
+        return decision
 
     def _append_log(self, text: str, tag: str = "") -> None:
         self.log_text.configure(state="normal")
@@ -1258,22 +1496,9 @@ class SkybarApp:
         models = ollama_client.list_models()
         if models:
             self.model = models[0]  # Prefers qwen3-vl-skybar:8b
-        # Silently pre-warm qwen3.5-skybar:9b for 15m so the first prompt skips the ~20-26s cold load
+        # Silently pre-warm qwen3.5-skybar:9b for 15m AND pre-attach persistent Hermes gateway WS
         try:
-            import urllib.request as _ureq
-            body = json.dumps({
-                "model": "qwen3.5-skybar:9b",
-                "prompt": "",
-                "keep_alive": "15m",
-                "options": {"num_ctx": 65536},
-            }).encode()
-            req = _ureq.Request(
-                f"{ollama_client.OLLAMA_BASE}/api/generate",
-                data=body,
-                headers={"Content-Type": "application/json"},
-            )
-            with _ureq.urlopen(req, timeout=40) as resp:
-                resp.read()
+            self.hermes.warm(model="qwen3.5-skybar:9b", keep_alive="15m")
         except Exception:
             pass
 
@@ -1464,13 +1689,18 @@ class SkybarApp:
         if s.startswith("☤ Hermes"):
             state["in_answer"] = True
             return ("[Hermes]\n", "dim") if verbose else None
+        if s.startswith("-> "):
+            cleaned = s[3:].strip()
+            return (f"→ {cleaned}\n", "action") if cleaned else None
         if s.startswith(("🌐 Browser ", "📄 ", "🔎 ", "📖 ", "💻 ", "🔌 ")):
             cleaned = re.sub(r"^(?:🌐\s*Browser\s+|📄\s*|🔎\s*|📖\s*|💻\s*|🔌\s*)", "", s)
             if verbose:
                 return (f"→ {cleaned}\n", "action") if cleaned else None
             cleaned = re.sub(r"\s+\d+(?:\.\d+)?s$", "", cleaned).strip()
             return (f"• {cleaned}\n", "dim") if cleaned else None
-        if s.startswith(("⚠️", "🔁", "Error:", "ERROR:", "Traceback", "SyntaxError", "RuntimeError", "ModuleNotFoundError", "TypeError", "FAIL")):
+        if s.startswith(("[approval required]", "[approval]", "[approval error]", "[clarify]")):
+            return (f"{s}\n", "action" if "required" in s else "dim")
+        if s.startswith(("[tool error]", "⚠️", "🔁", "Error:", "ERROR:", "Traceback", "SyntaxError", "RuntimeError", "ModuleNotFoundError", "TypeError", "FAIL")):
             return (f"{s}\n", "err")
         if state["in_answer"]:
             return (f"{s}\n", "ok")
@@ -1486,6 +1716,8 @@ class SkybarApp:
         final_dot = ACCENT_GREEN
         filter_state = {"in_answer": False, "skip_query": False}
         steps = 0
+        answer_lines: list[str] = []
+        last_plain_lines: list[str] = []
         reasoning = reasoning if reasoning is not None else self.reasoning_level
         ab_key = active_browser_info[0] if active_browser_info else None
         ab_hint = f"{_BROWSER_LABELS.get(ab_key, ab_key)} — {active_browser_info[1][:100]}" if active_browser_info else ""
@@ -1517,35 +1749,51 @@ class SkybarApp:
                 if parsed is not None:
                     txt, tag = parsed
                     self.ui_queue.put(("log", txt, tag))
-                    if (DEBUG_LOGS and tag == "action") or (not DEBUG_LOGS and tag == "dim"):
+                    if tag == "ok":
+                        answer_lines.append(txt.strip())
+                    elif (DEBUG_LOGS and tag == "action" and not txt.startswith("[approval")) or (not DEBUG_LOGS and tag == "dim"):
                         steps += 1
-                        short = txt.lstrip("•→ ").strip()[:34]
+                        short = txt.lstrip("•→ ").strip()[:48]
                         elapsed = f"{time.perf_counter()-t_start:.0f}s"
                         meta = f"s{steps} · {elapsed}" if DEBUG_LOGS else elapsed
                         self.ui_queue.put(("status", short or "Working…", FG_MUTED, meta))
+                        self.ui_queue.put(("step", f"Step {steps}: {short}"))
+                        last_plain_lines.clear()
+                    elif tag == "think":
+                        clean_ln = txt.strip()
+                        if clean_ln and not clean_ln.startswith(("∴", "[")):
+                            last_plain_lines.append(clean_ln)
 
             rc = self.hermes.run(
                 prompt=goal,
                 model=model,
                 sandbox_dir=self.sandbox_dir,
-                driver_mode=True,
+                driver_mode=False,
                 cancel_event=self.cancel_event,
                 on_line=on_line,
                 reasoning=reasoning,
                 browser_engine=browser_engine,
                 active_browser=ab_hint,
                 active_url=active_url,
+                reset_session=True,
+                on_approval=lambda payload: self._request_approval(payload, run_gen=run_gen),
             )
             total_s = time.perf_counter() - t_start
             if self.cancel_event.is_set() or rc == -1:
                 final_status, final_dot = "Stopped", "#C08080"
+                self.ui_queue.put(("step", "Stopped"))
                 if DEBUG_LOGS:
                     why = self._stop_reason or "cancelled"
                     self.ui_queue.put(("log", f"[stopped: {why}] rc={rc} after {total_s:.1f}s\n", "dim"))
             elif rc == 0:
+                ans = "\n".join(answer_lines or last_plain_lines).strip()
+                if ans:
+                    self.ui_queue.put(("answer", ans))
+                self.ui_queue.put(("step", f"Completed in {steps} step(s)" if steps else "Completed"))
                 self.ui_queue.put(("status", "Done", ACCENT_GREEN, f"{total_s:.1f}s"))
             else:
                 final_status, final_dot = "Failed", ACCENT_RED
+                self.ui_queue.put(("step", f"Failed (rc={rc})"))
                 if DEBUG_LOGS:
                     self.ui_queue.put(("log", f"[exit] rc={rc} after {total_s:.1f}s\n", "err"))
             if run_gen == self._run_gen:
@@ -1678,9 +1926,11 @@ class SkybarApp:
                         if len(p_str) > 120:
                             p_str = p_str[:117] + "..."
                         self.ui_queue.put(("status", (label or tool)[:34], FG_MUTED, f"s{st} · {time.perf_counter()-t_start:.0f}s"))
+                        self.ui_queue.put(("step", f"Step {st}: {label or tool}"))
                         self.ui_queue.put(("log", f"→ {tool}({p_str})  ({dt:.1f}s)\n", "action"))
                     elif label:
                         self.ui_queue.put(("status", label[:34], FG_MUTED, f"{time.perf_counter()-t_start:.0f}s"))
+                        self.ui_queue.put(("step", f"Step {st}: {label}"))
                         self.ui_queue.put(("log", f"• {label}\n", "dim"))
                     self.audit.write({
                         "engine": "windows-use", "model": model, "step": st,
@@ -1700,18 +1950,53 @@ class SkybarApp:
                             msg = msg[:117] + "..."
                         if msg:
                             self.ui_queue.put(("log", f"⚠ {msg}\n", "err"))
+                elif etype == "step_metrics":
+                    st = int(ev.get("step", 0))
+                    cap_ms = round(float(ev.get("capture_s", 0.0)) * 1000.0)
+                    ptok = int(ev.get("prompt_tokens", 0))
+                    etok = int(ev.get("eval_tokens", 0))
+                    load_ms = round(float(ev.get("load_s", 0.0)) * 1000.0)
+                    peval_ms = round(float(ev.get("prompt_eval_s", 0.0)) * 1000.0)
+                    gen_ms = round(float(ev.get("eval_s", 0.0)) * 1000.0)
+                    line_m = f"[metrics s{st}] cap={cap_ms}ms | ptok={ptok} | load={load_ms}ms | peval={peval_ms}ms | gen={gen_ms}ms ({etok} tok)\n"
+                    self.ui_queue.put(("log", line_m, "dim"))
+                    self.audit.write({
+                        "engine": "windows-use", "event": "step_metrics", "model": model,
+                        "step": st, "capture_s": ev.get("capture_s", 0.0),
+                        "prompt_tokens": ptok, "eval_tokens": etok,
+                        "load_s": ev.get("load_s", 0.0),
+                        "prompt_eval_s": ev.get("prompt_eval_s", 0.0),
+                        "eval_s": ev.get("eval_s", 0.0),
+                        "goal": goal,
+                    })
+                elif etype == "loop_stop":
+                    cnt = int(ev.get("count", 2))
+                    why = str(ev.get("reason", "")).strip()
+                    msg = f"Stopped: loop detection fired {cnt}x — {why}"
+                    self.ui_queue.put(("log", f"⚠ {msg}\n", "err"))
+                    self.ui_queue.put(("step", f"Stopped (loop detected {cnt}x)"))
+                    self.ui_queue.put(("answer", msg))
                 elif etype == "error":
                     err_txt = str(ev.get("error", "")).strip()
                     if err_txt:
                         self.ui_queue.put(("log", f"⚠ {err_txt[:220 if DEBUG_LOGS else 160]}\n", "err"))
                 elif etype == "finished":
                     ok = bool(ev.get("ok"))
+                    loop_stopped = bool(ev.get("loop_stopped"))
                     total_s = time.perf_counter() - t_start
                     if self.cancel_event.is_set():
                         final_status, final_dot = "Stopped", "#C08080"
+                    elif loop_stopped:
+                        err = str(ev.get("error") or "Stopped: loop detection fired twice.").strip()
+                        self.ui_queue.put(("log", f"{err[:300 if DEBUG_LOGS else 240]}\n", "err"))
+                        self.ui_queue.put(("step", "Stopped (loop detected twice)"))
+                        self.ui_queue.put(("answer", err))
+                        final_status, final_dot = "Stopped (loop)", ACCENT_AMBER
                     elif ok:
                         content = str(ev.get("content") or "Done.").strip()
                         self.ui_queue.put(("log", f"{content}\n", "ok"))
+                        self.ui_queue.put(("answer", content))
+                        self.ui_queue.put(("step", "Completed"))
                         final_status, final_dot = "Done", ACCENT_GREEN
                         self.ui_queue.put(("status", "Done", ACCENT_GREEN, f"{total_s:.1f}s"))
                     else:
@@ -1745,6 +2030,10 @@ class SkybarApp:
                     self._append_log(item[1], item[2])
                 elif kind == "status":
                     self._set_status(item[1], item[2], item[3] if len(item) > 3 else None)
+                elif kind == "step":
+                    self._set_step(item[1])
+                elif kind == "answer":
+                    self._set_final_answer(item[1])
                 elif kind == "target":
                     self.cursor_overlay.show_target(item[1], item[2], item[3])
                 elif kind == "hide_target":
@@ -1764,25 +2053,30 @@ class SkybarApp:
                         self.pop.deiconify()
                         self.pop.lift()
                     self.root.update_idletasks()
+                elif kind == "show_approval":
+                    req_id = item[2] if len(item) > 2 else 0
+                    with self._approval_lock:
+                        still_active = (self._approval_active_id == req_id) and bool(req_id)
+                    if still_active and self.running and not self.cancel_event.is_set():
+                        self._show_confirm_bar(item[1])
+                elif kind == "hide_approval":
+                    self._hide_confirm_bar()
                 elif kind == "show_confirm":
-                    self.confirm_lbl.configure(text=item[1])
-                    self.confirm_bar.pack(fill="x", side="bottom", pady=(0, 8))
+                    self._show_confirm_bar(item[1])
                 elif kind == "hide_confirm":
-                    self.confirm_bar.pack_forget()
-                    self.cursor_overlay.hide()
+                    self._hide_confirm_bar()
                 elif kind == "finished":
                     ev_gen = item[3] if len(item) > 3 else self._run_gen
                     if ev_gen == self._run_gen:
                         self._finish_ui(item[1], item[2])
         except queue.Empty:
             pass
-        self.root.after(35, self._drain_queue)
+        self._drain_after_id = self.root.after(35, self._drain_queue)
 
     def _stop_active_backend(self) -> None:
         backend = self._active_backend
         if backend == "hermes":
-            proc = self.hermes._proc
-            threading.Thread(target=self.hermes.stop, args=(proc,), daemon=True).start()
+            threading.Thread(target=self.hermes.stop, daemon=True).start()
         elif backend == "windows-use":
             proc = self._wu_proc
             threading.Thread(target=self._kill_wu_worker, args=(proc,), daemon=True).start()
@@ -1876,6 +2170,9 @@ class SkybarApp:
         self._draw_pill_glass()
         self._draw_action_btn()
         self._clear_log()
+        self._set_final_answer("")
+        self._set_step("Starting…")
+        self._set_stop_btn_visible(True)
         self._show_popover()
         self._set_status("Working…", FG_MUTED, "")
 
@@ -1883,24 +2180,23 @@ class SkybarApp:
         threading.Thread(target=self._dispatch_run, args=(goal, run_gen, excl, reasoning), daemon=True).start()
 
     def _resolve_confirm(self, choice: str) -> None:
-        self.confirm_choice = choice
-        self.confirm_event.set()
+        self._resolve_approval(choice)
 
     def _emergency_stop(self, reason: str) -> None:
         if not self.running:
             return
         self._stop_reason = reason
         self.cancel_event.set()
-        self.confirm_choice = "stop"
-        self.confirm_event.set()
+        self._deny_pending_approval(reason)
         self._stop_active_backend()
 
     def _finish_ui(self, status_text: str, dot_color: str) -> None:
         self.running = False
         self._active_backend = ""
         self._stop_reason = ""
-        self.confirm_bar.pack_forget()
-        self.cursor_overlay.hide()
+        self._deny_pending_approval("run finished")
+        self._hide_confirm_bar()
+        self._set_stop_btn_visible(False)
         self._active_rim = False
         self._draw_pill_glass()
         self._draw_action_btn()
@@ -1909,15 +2205,17 @@ class SkybarApp:
 
     def _on_close(self) -> None:
         self.cancel_event.set()
-        self.confirm_event.set()
-        if self._anim_after_id is not None:
-            try:
-                self.root.after_cancel(self._anim_after_id)
-            except Exception:
-                pass
-            self._anim_after_id = None
+        self._deny_pending_approval("app closed")
+        for attr in ("_anim_after_id", "_drain_after_id"):
+            aid = getattr(self, attr, None)
+            if aid is not None:
+                try:
+                    self.root.after_cancel(aid)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
         self._close_live_file()
-        self.hermes.stop()
+        self.hermes.close()
         self._kill_wu_worker()
         self.cursor_overlay.win.destroy()
         self.pop.destroy()
@@ -1967,6 +2265,7 @@ class SkybarApp:
                     break
 
                 self.ui_queue.put(("status", "Thinking…", ACCENT_CYAN, f"Step {step}/{DEFAULT_MAX_STEPS}"))
+                self.ui_queue.put(("step", f"Step {step}/{DEFAULT_MAX_STEPS}: Observing screen"))
                 self.ui_queue.put(("hide_confirm",))
 
                 t_step = time.perf_counter()
@@ -2071,6 +2370,8 @@ class SkybarApp:
                 if kind == "done":
                     summary = str(action.get("summary") or "Done.")
                     self.ui_queue.put(("log", f"{summary}\n", "ok"))
+                    self.ui_queue.put(("answer", summary))
+                    self.ui_queue.put(("step", "Completed"))
                     self.ui_queue.put(("status", "Done", ACCENT_GREEN, f"{step_s:.1f}s"))
                     self.audit.write({
                         "mode": MODE_DRIVER, "profile": DEFAULT_PROFILE, "model": model,
@@ -2085,6 +2386,7 @@ class SkybarApp:
                 reason = str(action.get("reason", ""))
                 if thought_line:
                     self.ui_queue.put(("log", f"{thought_line}\n", "think"))
+                self.ui_queue.put(("step", f"Step {step}: {summary[:56]}"))
                 self.ui_queue.put((
                     "log",
                     f"→ {summary}" + (f" · {reason}" if reason else "") + f"  ({step_s:.1f}s)\n",
@@ -2112,38 +2414,17 @@ class SkybarApp:
                     self.ui_queue.put(("target", tx, ty, FG))
 
                 if verdict.needs_confirm:
-                    # Hard safety-invariant pause: global Tab consumes keystroke & approves cleanly
-                    self.confirm_event.clear()
-                    self.confirm_choice = "stop"
-                    prompt_text = f"{verdict.reason}\nPress Tab to Confirm"
-                    self.ui_queue.put(("status", "Press Tab to Confirm", ACCENT_AMBER, f"Step {step}"))
-                    self.ui_queue.put(("log", f"⚠ {verdict.reason} — Press Tab to Confirm (Esc stops)\n", "action"))
-                    self.ui_queue.put(("show_confirm", prompt_text))
-                    tab_done = threading.Event()
-
-                    def _tab_watcher() -> None:
-                        if wait_for_tab_confirm(self.cancel_event, tab_done):
-                            if not self.cancel_event.is_set() and not self.confirm_event.is_set():
-                                self._resolve_confirm("approve")
-
-                    watcher = threading.Thread(target=_tab_watcher, daemon=True)
-                    watcher.start()
-                    try:
-                        while not self.confirm_event.wait(0.05):
-                            if self.cancel_event.is_set():
-                                break
-                    finally:
-                        tab_done.set()
-                        watcher.join(timeout=0.3)
-                    self.ui_queue.put(("hide_confirm",))
-                    if self.cancel_event.is_set() or self.confirm_choice == "stop":
+                    # Explicit Allow / Deny gate — closed, Esc, Stop, or timeout always means Deny.
+                    self.ui_queue.put(("log", f"⚠ {verdict.reason} — waiting for Allow/Deny\n", "action"))
+                    approval = self._request_approval({"description": verdict.reason}, run_gen=run_gen)
+                    if self.cancel_event.is_set():
                         final_status, final_dot = "Stopped", ACCENT_RED
                         break
-                    if self.confirm_choice == "skip":
-                        self.ui_queue.put(("log", "Skipped.\n", "dim"))
-                        history.append(f"Step {step}: SKIPPED {summary}")
+                    if approval != "once":
+                        self.ui_queue.put(("log", f"Denied: {summary}\n", "dim"))
+                        history.append(f"Step {step}: DENIED {summary}")
                         continue
-                    self.ui_queue.put(("log", "✓ Confirmed (Tab)\n", "ok"))
+                    self.ui_queue.put(("log", "✓ Allowed by user\n", "ok"))
                     decision = "approved"
                 else:
                     self.ui_queue.put(("status", "Acting…", ACCENT_AMBER, f"{step_s:.1f}s · Esc stops"))
